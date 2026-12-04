@@ -1,5 +1,6 @@
 import { useCallback, useRef, useEffect } from "react";
 import type { SkillLevel } from "@/lib/scoring";
+import type { Medium } from "@/context/MediumContext";
 
 let audioCtx: AudioContext | null = null;
 
@@ -118,8 +119,54 @@ const SKILL_SOUNDS: Record<SkillLevel, (ctx: AudioContext, t: number) => void> =
   },
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Medium ambience — a short signature sound played when the medium changes
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MEDIUM_SOUNDS: Record<Exclude<Medium, "none">, (ctx: AudioContext, t: number) => void> = {
+  watercolor: (ctx, t) => {
+    // Bloom: soft descending chime + wet wash hiss spreading out
+    playTone(ctx, { freq: 1046.5, duration: 0.6, startTime: t, volume: 0.05, type: "sine" });
+    playTone(ctx, { freq: 783.99, duration: 0.8, startTime: t + 0.15, volume: 0.045, type: "sine", detune: 6 });
+    playTone(ctx, { freq: 523.25, duration: 1.1, startTime: t + 0.3, volume: 0.04, type: "sine", detune: -5 });
+    // Pigment spreading — soft filtered noise, slow swell
+    playNoiseBurst(ctx, t + 0.1, 1.0, 0.02, 900);
+    playNoiseBurst(ctx, t + 0.5, 1.2, 0.015, 500);
+  },
+  "oil-paint": (ctx, t) => {
+    // Glaze: rich low wipe + slow creamy layering tones
+    playNoiseBurst(ctx, t, 0.35, 0.035, 300);
+    playNoiseBurst(ctx, t + 0.25, 0.3, 0.03, 450);
+    playTone(ctx, { freq: 196, duration: 1.2, startTime: t + 0.1, volume: 0.05, type: "sine" });
+    playTone(ctx, { freq: 293.66, duration: 1.0, startTime: t + 0.3, volume: 0.04, type: "sine", detune: 4 });
+    playTone(ctx, { freq: 392, duration: 0.9, startTime: t + 0.5, volume: 0.035, type: "sine" });
+  },
+  gouache: (ctx, t) => {
+    // Creamy scoop: mellow rounded tones in a gentle rhythm
+    playTone(ctx, { freq: 392, duration: 0.3, startTime: t, volume: 0.06, type: "triangle" });
+    playTone(ctx, { freq: 493.88, duration: 0.3, startTime: t + 0.14, volume: 0.055, type: "triangle" });
+    playTone(ctx, { freq: 587.33, duration: 0.5, startTime: t + 0.28, volume: 0.05, type: "triangle" });
+    playNoiseBurst(ctx, t + 0.05, 0.25, 0.02, 700);
+  },
+  charcoal: (ctx, t) => {
+    // Dry scratchy strokes across textured paper
+    playNoiseBurst(ctx, t, 0.4, 0.04, 1800);
+    playNoiseBurst(ctx, t + 0.3, 0.35, 0.03, 2400);
+    playNoiseBurst(ctx, t + 0.55, 0.5, 0.025, 1500);
+    playTone(ctx, { freq: 130.81, duration: 0.8, startTime: t + 0.2, volume: 0.03, type: "sine" });
+  },
+  "digital-illustration": (ctx, t) => {
+    // Clean futuristic blip cascade
+    playTone(ctx, { freq: 659.25, duration: 0.12, startTime: t, volume: 0.06, type: "sine" });
+    playTone(ctx, { freq: 987.77, duration: 0.12, startTime: t + 0.08, volume: 0.06, type: "sine" });
+    playTone(ctx, { freq: 1318.5, duration: 0.25, startTime: t + 0.16, volume: 0.05, type: "sine" });
+    playNoiseBurst(ctx, t + 0.2, 0.15, 0.02, 4000);
+  },
+};
+
 interface UseSoundEffectsReturn {
   playSkillSound: (skill: SkillLevel) => void;
+  playMediumSound: (medium: Medium) => void;
   resumeAudio: () => void;
 }
 
@@ -147,5 +194,17 @@ export function useSoundEffects(enabled: boolean): UseSoundEffectsReturn {
     SKILL_SOUNDS[skill](ctx, t);
   }, []);
 
-  return { playSkillSound, resumeAudio };
+  const playMediumSound = useCallback((medium: Medium) => {
+    if (medium === "none") return;
+    if (!enabledRef.current) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume();
+    }
+    const t = ctx.currentTime + 0.1;
+    MEDIUM_SOUNDS[medium](ctx, t);
+  }, []);
+
+  return { playSkillSound, playMediumSound, resumeAudio };
 }

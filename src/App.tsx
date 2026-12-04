@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Palette, Sparkles, AlertCircle, RotateCcw, Coins, ShieldAlert, Award, Store, FlaskConical, Hand, GalleryHorizontalEnd, ImagePlus, Accessibility, Trophy, Brain, Focus, Layers, Sticker as StickerIcon, BookOpen, Pen, Crown } from "lucide-react";
 import UploadZone from "@/components/UploadZone";
@@ -117,7 +117,7 @@ function AppContent() {
   const learningProfile = useLearningProfile();
   const { surveyCompleted } = learningProfile;
   const soundEnabled = sensoryMode !== "minimal";
-  const { playSkillSound } = useSoundEffects(soundEnabled);
+  const { playSkillSound, playMediumSound } = useSoundEffects(soundEnabled);
   const [view, setView] = useState<"studio" | "gallery" | "learn" | "workspace" | "leaderboard">("studio");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -140,6 +140,15 @@ function AppContent() {
   const [stepByStep, setStepByStep] = useState(false);
 
   const profilePromptString = buildProfilePromptString(learningProfile);
+
+  // Play a signature sound whenever the preferred medium changes
+  const mediumRef = useRef(medium);
+  useEffect(() => {
+    if (mediumRef.current !== medium) {
+      mediumRef.current = medium;
+      playMediumSound(medium);
+    }
+  }, [medium, playMediumSound]);
 
   // Apply accessibility classes to document body
   useEffect(() => {

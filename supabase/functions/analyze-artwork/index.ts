@@ -67,6 +67,45 @@ Analyze the artwork's foundational execution, structural understanding, composit
 
 3. **Tone:** Professional, encouraging, and precise. Always use the required tone phrasing for the identified skill level.`;
 
+const CRITIQUE_DEPTH_PROMPTS: Record<string, string> = {
+  fast: `
+
+## Critique Depth: FAST MODE
+The student wants a quick, punchy read. STRICT LIMITS:
+- Greeting: ONE sentence maximum
+- Strengths: exactly 2, one sentence each
+- Opportunities for Growth: exactly ONE item, two sentences max
+- Final Note: one short sentence
+- Total critique should read in under 30 seconds. Be direct, skip preamble.`,
+  normal: `
+
+## Critique Depth: NORMAL MODE
+The standard balanced critique. Follow the default structure:
+- Greeting: brief and warm (1-2 sentences)
+- Strengths: 3 distinct strengths with explanation
+- Opportunities for Growth: 2-3 actionable items
+- Final Note: brief inspiring close`,
+  detailed: `
+
+## Critique Depth: DETAILED MODE
+Go deeper. In addition to the standard structure:
+- Strengths: 4+ strengths with specific technique breakdowns
+- Opportunities for Growth: 3-4 items, each with concrete HOW-to steps and a suggested practice exercise
+- Add a "## Technique Study Recommendations" section listing 2-3 specific studies or exercises with brief instructions
+- Reference specific visual elements by location (e.g., "the shadow under the object at center-left")`,
+  ultra: `
+
+## Critique Depth: ULTRA MODE — MICROSCOPIC EXAMINATION
+Obsess over every visible detail. The student WANTS maximum depth — do not hold back:
+- Greeting: brief, then dive straight into exhaustive analysis
+- Strengths: 5+ strengths, each dissected at the micro level (individual strokes, value transitions, color temperature shifts, edge treatments)
+- Opportunities for Growth: 5+ items covering composition, value structure, color temperature, edge control, anatomy/proportion, texture, negative space, and visual hierarchy — each with precise correction steps
+- Add a "## Microscopic Observations" section: at least 5 hyper-specific observations about tiny details (e.g., "the highlight on the upper-left sphere shows a slight warm rim light that could be pushed cooler for greater form illusion")
+- Add a "## Color Temperature Map" section describing warm/cool relationships across the piece
+- Add a "## Edge Analysis" section categorizing hard/soft/lost edges and their effect
+- Be exhaustive. Length is a feature, not a bug. Leave no pixel unexamined.`,
+};
+
 const MEDIUM_RUBRICS: Record<string, string> = {
   "watercolor": `## Watercolor Evaluation Rubric
 Evaluate using watercolor-specific terminology and criteria:
@@ -885,7 +924,7 @@ Respond with ONLY a valid JSON object:
     }
 
     // ── Mode: Artwork analysis (default) ──
-    const { imageBase64, mimeType, preferredMedium, profilePrompt } = body;
+    const { imageBase64, mimeType, preferredMedium, profilePrompt, critiqueDepth } = body;
     if (!imageBase64) {
       return new Response(JSON.stringify({ error: "No image provided" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -922,6 +961,8 @@ Respond with ONLY a valid JSON object:
     if (profilePrompt && typeof profilePrompt === "string" && profilePrompt.trim()) {
       systemPrompt += "\n\nIMPORTANT - NEURODIVERGENT LEARNER ACCOMMODATION:\n" + profilePrompt + "\n\nFollow these accommodation guidelines as strictly as you follow the output format.";
     }
+    const depth = typeof critiqueDepth === "string" && critiqueDepth in CRITIQUE_DEPTH_PROMPTS ? critiqueDepth : "normal";
+    systemPrompt += CRITIQUE_DEPTH_PROMPTS[depth];
     systemPrompt += OUTPUT_FORMAT;
 
     let result: ApiCallResult = { ok: false, text: "", error: "No API keys" };

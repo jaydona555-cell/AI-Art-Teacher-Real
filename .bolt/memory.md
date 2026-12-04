@@ -16,10 +16,11 @@
 - Chat pattern: input bar + send button, message list, suggested-question chips.
 - FollowupChat: input bar and send button always visible (not gated on existing messages).
 - Suggested-question chips send immediately rather than only filling the input.
-- Workspace: canvas with sketching and sticky notes; toolbar includes "Send to Studio" export button; helper text explains the flow. "Pro Sketching Kit" shop item unlocks expanded colors/brushes there.
+- Workspace: canvas with sketching and sticky notes; toolbar includes "Send to Studio" export button; "Pro Sketching Kit" shop item unlocks expanded colors/brushes.
 - Sound effects synthesized live with Web Audio API (no audio files), including medium-specific signature sounds.
 - Icons via lucide-react; styling via Tailwind; imports via `@/` alias (per `.bolt/prompt`).
 - TokenShop groups items into categories (Tools / Cosmetic) and displays challenge-generator results inline in the shop UI.
+- Critique depth selector lives in the header next to the medium picker, offering Fast / Normal / Detailed / Ultra levels; choice persists between visits.
 
 ## Decisions, constraints & rationale
 
@@ -27,17 +28,22 @@
 - One-click "Send to Studio": Workspace exports sketch (incl. sticky notes) into Studio's upload area.
 - Medium selection triggers a signature sound per medium (watercolor bloom, oil glazing, gouache motif, charcoal scratches, digital blips), played in App.tsx.
 - Sounds respect sensory/accessibility mode: muted when "minimal"; "No preference" plays nothing.
-- Token Shop diversified across two categories:
-  - Tools: Token Doubler (45, arms one-time double tokens on next critique, consumed after use), Challenge Generator (30, reusable; random subject/medium/constraint prompts), Pro Sketching Kit (55, workspace brush/color unlock).
-  - Cosmetic: Nature (25) & Cosmic (45) Sticker Packs (decor around critique cards; also activate immediately on purchase), Neon Frame (50, glowing card border), Confetti Cannon (20, on-demand confetti).
+- Token Shop items are functional, not placeholder — purchases wire into app behavior:
+  - Tools: Token Doubler (45, one-time double on next critique), Challenge Generator (30, reusable prompts), Pro Sketching Kit (55, workspace unlock).
+  - Cosmetic: Nature (25) & Cosmic (45) Sticker Packs, Neon Frame (50), Confetti Cannon (20).
 - Token doubler state lives in App.tsx (armed flag passed down to TokenShop callback) to avoid stale-state bugs.
-- Shop items are functional, not placeholder — purchases wire into app behavior.
+- Critique depth: four levels adjust the AI prompt, analysis time, and token cost. Depth is sent to the edge function; deeper tiers cost more tokens.
+  - Fast: two strengths + one improvement (quick snapshot).
+  - Normal: original balanced critique.
+  - Detailed: step-by-step corrections, practice exercises, study recommendations.
+  - Ultra: 5+ micro-level strengths, 5+ growth items, plus "Microscopic Observations," "Color Temperature Map," and "Edge Analysis" sections dissecting strokes, value shifts, rim lights.
+- Depth persistence implemented via a dedicated context (CritiqueDepthContext) wired through App.tsx alongside RewardContext.
+- A provider-related crash diagnostic appeared during development; determined to be a stale HMR artifact — build/deploy clean, no code fix needed.
 
 ## Open questions & assumptions
 
 - Edge function platform not yet confirmed (likely Supabase).
 - Full scope of artwork analysis features beyond follow-up chat unclear.
-- Unknown whether multiple artworks/sessions/rewards persist per user across sessions (shop purchases likely session-only currently).
+- Unknown whether multiple artworks/sessions/rewards persist per user across sessions (shop purchases likely session-only currently; depth choice does persist).
 - Leaderboard and backgrounds exist but full behavior isn't yet mapped.
-- Full behavior of sensory/accessibility settings (other places sounds are gated) not yet mapped.
-- Token economy balance (earn rates vs. prices) not yet tuned.
+- Token economy balance (earn rates vs. prices) not yet tuned; critique-depth token costs not yet balanced.

@@ -18,6 +18,7 @@ import MediumBackground from "@/components/MediumBackground";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import TokenShop from "@/components/TokenShop";
 import PreferredMediumSelector from "@/components/PreferredMediumSelector";
+import CritiqueDepthSelector from "@/components/CritiqueDepthSelector";
 import MasterpieceModal from "@/components/MasterpieceModal";
 import SpeedpaintModal, { type SpeedpaintStage } from "@/components/SpeedpaintModal";
 import Portfolio from "@/components/Portfolio";
@@ -37,6 +38,7 @@ import { RewardProvider, useReward } from "@/context/RewardContext";
 import { StickerPlacementProvider, useStickerPlacement } from "@/context/StickerPlacementContext";
 import { SeasonProvider, useSeason } from "@/context/SeasonContext";
 import { MediumProvider, useMedium, MEDIUM_API_VALUES } from "@/context/MediumContext";
+import { CritiqueDepthProvider, useCritiqueDepth, CRITIQUE_DEPTH_LABELS } from "@/context/CritiqueDepthContext";
 import { AccessibilityProvider, useAccessibility } from "@/context/AccessibilityContext";
 import { AchievementProvider, useAchievements, streakBonusTokens } from "@/context/AchievementContext";
 import { LearningProfileProvider, useLearningProfile, buildProfilePromptString } from "@/context/LearningProfileContext";
@@ -131,6 +133,7 @@ function AppContent() {
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [doublerArmed, setDoublerArmed] = useState(false);
+  const { depth: critiqueDepth } = useCritiqueDepth();
 
   // Auto-open survey on first visit
   useEffect(() => {
@@ -201,6 +204,7 @@ function AppContent() {
               mimeType: selectedFile.type,
               preferredMedium: MEDIUM_API_VALUES[medium],
               profilePrompt: profilePromptString,
+              critiqueDepth,
             }),
           });
 
@@ -316,7 +320,7 @@ function AppContent() {
         error: err instanceof Error ? err.message : "An unexpected error occurred",
       });
     }
-  }, [selectedFile, addTokens, subtractTokens, medium, doublerArmed]);
+  }, [selectedFile, addTokens, subtractTokens, medium, doublerArmed, critiqueDepth]);
 
   const handleReset = useCallback(() => {
     handleClear();
@@ -532,6 +536,7 @@ function AppContent() {
                 <span className="hidden sm:inline">Profile</span>
               </button>
               <PreferredMediumSelector variant={isWinter ? "dark" : "light"} />
+              <CritiqueDepthSelector variant={isWinter ? "dark" : "light"} />
               <SeasonalControl />
               <button
                 onClick={() => setAchievementsOpen(true)}
@@ -1002,17 +1007,19 @@ export default function App() {
   return (
     <SeasonProvider>
       <MediumProvider>
-        <AccessibilityProvider>
-          <LearningProfileProvider>
-            <AchievementProvider>
-              <RewardProvider>
-                <StickerPlacementProvider>
-                  <AppContent />
-                </StickerPlacementProvider>
-              </RewardProvider>
-            </AchievementProvider>
-          </LearningProfileProvider>
-        </AccessibilityProvider>
+        <CritiqueDepthProvider>
+          <AccessibilityProvider>
+            <LearningProfileProvider>
+              <AchievementProvider>
+                <RewardProvider>
+                  <StickerPlacementProvider>
+                    <AppContent />
+                  </StickerPlacementProvider>
+                </RewardProvider>
+              </AchievementProvider>
+            </LearningProfileProvider>
+          </AccessibilityProvider>
+        </CritiqueDepthProvider>
       </MediumProvider>
     </SeasonProvider>
   );

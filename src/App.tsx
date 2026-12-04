@@ -611,7 +611,7 @@ function AppContent() {
               </div>
             </section>
           ) : view === "workspace" ? (
-            <Workspace />
+            <Workspace onSendToStudio={handleImageSelected} />
           ) : view === "leaderboard" ? (
             <Leaderboard />
           ) : view === "learn" ? (

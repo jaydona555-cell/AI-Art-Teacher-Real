@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brush, Eraser, Type, Undo2, Redo2, Trash2, Download,
-  Pen, Sparkles, ChevronDown, Plus, X, Pencil,
+  Pen, Sparkles, ChevronDown, Plus, X, Pencil, Send,
 } from "lucide-react";
 
 type Tool = "brush" | "pencil" | "eraser" | "text";
@@ -31,7 +31,7 @@ const BRUSH_COLORS = [
 
 const SIZES = [2, 4, 8, 14, 22];
 
-export default function Workspace() {
+export default function Workspace({ onSendToStudio }: { onSendToStudio?: (file: File) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<Tool>("brush");
@@ -204,14 +204,23 @@ export default function Workspace() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     // Create a temp canvas to include notes
+    const tempCanvas = buildCompositeCanvas();
+    if (!tempCanvas) return;
+    const link = document.createElement("a");
+    link.download = `atelier-workspace-${Date.now()}.png`;
+    link.href = tempCanvas.toDataURL("image/png");
+    link.click();
+  }, [buildCompositeCanvas]);
+
+  const buildCompositeCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
     const tempCanvas = document.createElement("canvas");
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
     const tempCtx = tempCanvas.getContext("2d");
-    if (!tempCtx) return;
+    if (!tempCtx) return null;
     tempCtx.drawImage(canvas, 0, 0);
-
-    // Draw notes
     notes.forEach((note) => {
       tempCtx.fillStyle = note.color;
       tempCtx.shadowColor = "rgba(0,0,0,0.1)";
@@ -222,17 +231,23 @@ export default function Workspace() {
       tempCtx.shadowOffsetY = 0;
       tempCtx.fillStyle = "#3d2f1f";
       tempCtx.font = "13px sans-serif";
-      const lines = note.text.split("\n");
-      lines.forEach((line, i) => {
+      note.text.split("\n").forEach((line, i) => {
         tempCtx.fillText(line, note.x + 8, note.y + 20 + i * 16, 164);
       });
     });
-
-    const link = document.createElement("a");
-    link.download = `atelier-workspace-${Date.now()}.png`;
-    link.href = tempCanvas.toDataURL("image/png");
-    link.click();
+    return tempCanvas;
   }, [notes]);
+
+  const sendToStudio = useCallback(() => {
+    if (!onSendToStudio) return;
+    const tempCanvas = buildCompositeCanvas();
+    if (!tempCanvas) return;
+    tempCanvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `workspace-sketch-${Date.now()}.png`, { type: "image/png" });
+      onSendToStudio(file);
+    }, "image/png");
+  }, [buildCompositeCanvas, onSendToStudio]);
 
   const updateNoteText = useCallback((id: string, text: string) => {
     setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, text } : n)));
@@ -407,6 +422,16 @@ export default function Workspace() {
             <Download size={14} />
             Save
           </button>
+          {onSendToStudio && (
+            <button
+              onClick={sendToStudio}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold bg-gradient-to-r from-accent-amber to-accent-coral text-white rounded-lg px-3 py-2 shadow-sticker hover:shadow-glow-amber transition-all"
+              title="Send to Studio for AI feedback"
+            >
+              <Send size={14} />
+              Send to Studio
+            </button>
+          )}
         </div>
 
         <div className="flex-1" />
@@ -488,7 +513,7 @@ export default function Workspace() {
       <div className="mt-3 flex items-center justify-center gap-2">
         <Sparkles size={12} className="text-accent-amber" />
         <p className="text-xs text-muted-brown">
-          Save your sketch, then upload it to the Studio for AI feedback
+          Save your sketch, or send it straight to the Studio for AI feedback
         </p>
       </div>
     </div>

@@ -130,6 +130,7 @@ function AppContent() {
   const [accessibilityOpen, setAccessibilityOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [doublerArmed, setDoublerArmed] = useState(false);
 
   // Auto-open survey on first visit
   useEffect(() => {
@@ -251,7 +252,9 @@ function AppContent() {
 
           // ---- Streak bonus: recordUpload computes the new streak and returns the bonus ----
           const uploadResult = recordUpload(medium, total);
-          addTokens(total + uploadResult.streakBonus, `Artwork analyzed — ${normalizedSkill} level`);
+          const finalTotal = doublerArmed ? total * 2 : total;
+          if (doublerArmed) setDoublerArmed(false);
+          addTokens(finalTotal + uploadResult.streakBonus, `Artwork analyzed — ${normalizedSkill} level${doublerArmed ? " (doubled)" : ""}`);
 
           setAnalysis({
             loading: false,
@@ -260,7 +263,7 @@ function AppContent() {
             errorType: null,
             aiDetected: false,
             skillLevel: normalizedSkill,
-            tokensAwarded: total,
+            tokensAwarded: finalTotal,
             tokenBreakdown: breakdown,
             critiquePins: pins,
             savedToPortfolio: false,
@@ -313,7 +316,7 @@ function AppContent() {
         error: err instanceof Error ? err.message : "An unexpected error occurred",
       });
     }
-  }, [selectedFile, addTokens, subtractTokens, medium]);
+  }, [selectedFile, addTokens, subtractTokens, medium, doublerArmed]);
 
   const handleReset = useCallback(() => {
     handleClear();
@@ -934,6 +937,7 @@ function AppContent() {
           onClose={() => setShopOpen(false)}
           onGenerateMasterpiece={handleGenerateMasterpiece}
           onGenerateSpeedpaint={handleGenerateSpeedpaint}
+          onTokenDoubler={() => setDoublerArmed(true)}
         />
       </AnimatePresence>
 

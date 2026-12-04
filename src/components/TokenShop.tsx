@@ -1,10 +1,22 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Coins, Check, Lock, Sparkles, Mountain, Palette, Wand2, Loader2,
-  Music, Brush, Frame, Star, Clapperboard,
+  Music, Brush, Frame, Star, Clapperboard, Repeat2, Dices, PencilRuler,
+  PartyPopper, Sticker, Rocket,
 } from "lucide-react";
 import { useState } from "react";
 import { useReward, type ShopBackground, type ShopItem } from "@/context/RewardContext";
+
+const CHALLENGE_PROMPTS = [
+  { subject: "a crowded market scene", medium: "charcoal", constraint: "no more than 5 values — everything is either dark, medium, light, white, or black" },
+  { subject: "an empty chair by a window", medium: "watercolor", constraint: "use only complementary colors" },
+  { subject: "your morning drink, enlarged 3x", medium: "gouache", constraint: "no outlines allowed — shapes only" },
+  { subject: "a landscape from a dream you remember", medium: "oil paint", constraint: "keep every edge soft — no hard lines" },
+  { subject: "an animal in clothing", medium: "digital illustration", constraint: "limit yourself to 4 colors" },
+  { subject: "a self-portrait as a tree", medium: "any medium", constraint: "express the mood with brushwork, not facial features" },
+  { subject: "the inside of a clock", medium: "ink or pencil", constraint: "spend 80% of your time on one small detail" },
+  { subject: "a city skyline reflected in water", medium: "any medium", constraint: "the reflection must tell a different story than the skyline" },
+];
 
 type Category = "all" | "backgrounds" | "tools" | "cosmetic";
 
@@ -91,6 +103,86 @@ const SHOP_ITEMS: ShopItemDef[] = [
     category: "cosmetic",
   },
   {
+    id: "token-doubler",
+    name: "Token Doubler",
+    description: "Double the tokens from your next artwork critique. Stacks with streak bonuses — a smart investment before a big piece.",
+    cost: 45,
+    icon: Repeat2,
+    accent: "from-emerald-400 to-green-600",
+    type: "item",
+    value: "token-doubler",
+    category: "tools",
+    badge: "Boost",
+  },
+  {
+    id: "prompt-generator",
+    name: "Challenge Generator",
+    description: "Roll a unique art challenge — subject, medium, and constraint — to push your skills beyond your comfort zone.",
+    cost: 30,
+    icon: Dices,
+    accent: "from-indigo-400 to-blue-600",
+    type: "item",
+    value: "prompt-generator",
+    category: "tools",
+    badge: "Reusable",
+  },
+  {
+    id: "sketch-pro-tools",
+    name: "Pro Sketching Kit",
+    description: "Unlock extra brush colors, pencil textures, and precision sizes in your Workspace canvas.",
+    cost: 55,
+    icon: PencilRuler,
+    accent: "from-slate-500 to-gray-700",
+    type: "item",
+    value: "sketch-pro-tools",
+    category: "tools",
+  },
+  {
+    id: "pack-nature",
+    name: "Nature Sticker Pack",
+    description: "Decorate your critiques with leaves, flowers, and botanical stickers from the natural world.",
+    cost: 25,
+    icon: Sticker,
+    accent: "from-lime-400 to-emerald-600",
+    type: "item",
+    value: "pack-nature",
+    category: "cosmetic",
+  },
+  {
+    id: "pack-cosmic",
+    name: "Cosmic Sticker Pack",
+    description: "Stars, planets, and galaxies to orbit your feedback cards. The final frontier of decoration.",
+    cost: 45,
+    icon: Rocket,
+    accent: "from-violet-500 to-purple-700",
+    type: "item",
+    value: "pack-cosmic",
+    category: "cosmetic",
+  },
+  {
+    id: "frame-neon",
+    name: "Neon Frame",
+    description: "An electric glowing border around your next critique. Bold, modern, and impossible to miss.",
+    cost: 50,
+    icon: Frame,
+    accent: "from-cyan-400 to-blue-500",
+    type: "item",
+    value: "frame-neon",
+    category: "cosmetic",
+  },
+  {
+    id: "confetti-celebration",
+    name: "Confetti Cannon",
+    description: "Fire a burst of celebration confetti across your screen whenever you want to mark a milestone.",
+    cost: 20,
+    icon: PartyPopper,
+    accent: "from-pink-400 to-rose-600",
+    type: "item",
+    value: "confetti-celebration",
+    category: "cosmetic",
+    badge: "Fun",
+  },
+  {
     id: "ambient-sounds",
     name: "Ambient Studio Sounds",
     description: "Unlock background ambient audio — gentle brushstrokes, birdsong, or rain — while you create and reflect.",
@@ -138,15 +230,17 @@ interface TokenShopProps {
   onClose: () => void;
   onGenerateMasterpiece: () => void;
   onGenerateSpeedpaint: () => void;
+  onTokenDoubler?: () => void;
 }
 
-export default function TokenShop({ open, onClose, onGenerateMasterpiece, onGenerateSpeedpaint }: TokenShopProps) {
-  const { tokens, purchasedBackgrounds, purchasedItems, activeBackground, purchaseBackground, purchaseItem, setActiveBackground } = useReward();
+export default function TokenShop({ open, onClose, onGenerateMasterpiece, onGenerateSpeedpaint, onTokenDoubler }: TokenShopProps) {
+  const { tokens, purchasedBackgrounds, purchasedItems, activeBackground, purchaseBackground, purchaseItem, consumeItem, setActiveBackground } = useReward();
   const [generating, setGenerating] = useState(false);
   const [category, setCategory] = useState<Category>("all");
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
   const [coinBurst, setCoinBurst] = useState<number | null>(null);
   const [pulseId, setPulseId] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<typeof CHALLENGE_PROMPTS[0] | null>(null);
 
   const showToast = (msg: string, type: "success" | "error" = "success") => {
     setToast({ msg, type });
@@ -185,6 +279,28 @@ export default function TokenShop({ open, onClose, onGenerateMasterpiece, onGene
         } else if (purchaseItem(item.value as ShopItem, item.cost)) {
           showToast("Speedpaint commissioned!", "success");
           triggerSpeedpaint();
+        } else {
+          showToast("Not enough tokens!", "error");
+        }
+      } else if (item.value === "prompt-generator") {
+        const roll = CHALLENGE_PROMPTS[Math.floor(Math.random() * CHALLENGE_PROMPTS.length)];
+        setChallenge(roll);
+        showToast("Challenge rolled — see below!", "success");
+      } else if (item.value === "confetti-celebration") {
+        if (purchasedItems.includes(item.value as ShopItem)) {
+          showToast("Confetti is a one-time unlock — it lives in your toolbar!", "error");
+        } else if (purchaseItem(item.value as ShopItem, item.cost)) {
+          showToast("Confetti Cannon unlocked! Check the toolbar.", "success");
+        } else {
+          showToast("Not enough tokens!", "error");
+        }
+      } else if (item.value === "token-doubler") {
+        if (purchasedItems.includes(item.value as ShopItem)) {
+          showToast("Doubler already armed for your next critique!", "error");
+        } else if (purchaseItem(item.value as ShopItem, item.cost)) {
+          if (onTokenDoubler) onTokenDoubler();
+          consumeItem("token-doubler");
+          showToast("Token Doubler armed — next critique pays double!", "success");
         } else {
           showToast("Not enough tokens!", "error");
         }
@@ -369,6 +485,21 @@ export default function TokenShop({ open, onClose, onGenerateMasterpiece, onGene
             );
           })}
         </div>
+
+        {/* Challenge result */}
+        {challenge && (
+          <div className="mx-6 mb-4 mt-3 bg-gradient-to-br from-indigo-50 to-blue-50 border-2 border-indigo-200 rounded-2xl p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 mb-1">Your Art Challenge</p>
+                <p className="font-display text-base font-bold text-deep-earth">Draw {challenge.subject}</p>
+                <p className="text-sm text-muted-brown mt-1">Medium: <span className="font-medium text-deep-earth">{challenge.medium}</span></p>
+                <p className="text-sm text-muted-brown mt-0.5">Constraint: <span className="font-medium text-deep-earth">{challenge.constraint}</span></p>
+              </div>
+              <button onClick={() => setChallenge(null)} className="text-indigo-300 hover:text-indigo-500 text-lg leading-none">×</button>
+            </div>
+          </div>
+        )}
       </motion.div>
 
       <AnimatePresence>

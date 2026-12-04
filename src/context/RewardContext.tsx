@@ -3,7 +3,16 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 export type StickerPack = "starter" | "nature" | "cosmic";
 export type ThemeName = "blossom" | "ocean";
 export type ShopBackground = "greek-mythology" | "chinese-art";
-export type ShopItem = "generate-masterpiece" | "generate-speedpaint";
+export type ShopItem =
+  | "generate-masterpiece"
+  | "generate-speedpaint"
+  | "token-doubler"
+  | "prompt-generator"
+  | "sketch-pro-tools"
+  | "frame-neon"
+  | "confetti-celebration"
+  | "pack-nature"
+  | "pack-cosmic";
 
 export interface UnlockState {
   stickerPacks: Record<StickerPack, boolean>;
@@ -37,6 +46,7 @@ interface RewardContextValue {
   clearNewlyUnlocked: () => void;
   purchaseBackground: (bg: ShopBackground, cost: number) => boolean;
   purchaseItem: (item: ShopItem, cost: number) => boolean;
+  consumeItem: (item: ShopItem) => void;
   setActiveBackground: (bg: ShopBackground | null) => void;
 }
 
@@ -66,12 +76,14 @@ export const UNLOCK_THRESHOLDS: { tokens: number; label: string; type: "stickerP
   { tokens: 200, label: "Ocean Theme", type: "theme", value: "ocean" },
 ];
 
-function computeUnlocks(totalEarned: number): UnlockState {
+function computeUnlocks(totalEarned: number, purchasedItems: string[]): UnlockState {
   const unlocks: UnlockState = {
     stickerPacks: { starter: true, nature: false, cosmic: false },
     animatedBackground: false,
     premiumThemes: [],
   };
+  if (purchasedItems.includes("pack-nature")) unlocks.stickerPacks.nature = true;
+  if (purchasedItems.includes("pack-cosmic")) unlocks.stickerPacks.cosmic = true;
   for (const threshold of UNLOCK_THRESHOLDS) {
     if (totalEarned >= threshold.tokens) {
       if (threshold.type === "stickerPack") {
@@ -113,7 +125,7 @@ export function RewardProvider({ children }: { children: ReactNode }) {
         return {
           tokens: parsed.tokens ?? 0,
           totalEarned: parsed.totalEarned ?? 0,
-          unlocks: computeUnlocks(parsed.totalEarned ?? 0),
+          unlocks: computeUnlocks(parsed.totalEarned ?? 0, parsed.purchasedItems ?? []),
           lastEarnedAmount: 0,
           purchasedBackgrounds: parsed.purchasedBackgrounds ?? [],
           purchasedItems: parsed.purchasedItems ?? [],
@@ -147,7 +159,7 @@ export function RewardProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const newTotalEarned = prev.totalEarned + amount;
       const newTokens = prev.tokens + amount;
-      const newUnlocks = computeUnlocks(newTotalEarned);
+      const newUnlocks = computeUnlocks(newTotalEarned, prev.purchasedItems);
       const unlocked = findNewlyUnlocked(prev.unlocks, newUnlocks);
       if (unlocked) setNewlyUnlocked(unlocked);
       return { ...prev, tokens: newTokens, totalEarned: newTotalEarned, unlocks: newUnlocks, lastEarnedAmount: amount };
@@ -205,6 +217,13 @@ export function RewardProvider({ children }: { children: ReactNode }) {
     return success;
   }, []);
 
+  const consumeItem = useCallback((item: ShopItem) => {
+    setState((prev) => ({
+      ...prev,
+      purchasedItems: prev.purchasedItems.filter((i) => i !== item),
+    }));
+  }, []);
+
   const setActiveBackground = useCallback((bg: ShopBackground | null) => {
     setState((prev) => ({ ...prev, activeBackground: bg }));
   }, []);
@@ -233,6 +252,7 @@ export function RewardProvider({ children }: { children: ReactNode }) {
       clearNewlyUnlocked,
       purchaseBackground,
       purchaseItem,
+      consumeItem,
       setActiveBackground,
     }}>
       {children}

@@ -245,7 +245,6 @@ function AppContent() {
           const pins: CritiquePin[] = Array.isArray(data.critiquePins) ? data.critiquePins : [];
 
           // ---- Advanced scoring calculation (via scoring utility) ----
-          
           const { total, breakdown, normalizedSkill } = calculateTokens({
             skillLevel: rawSkill || "beginner",
             mediumMatch: data.mediumMatch === true,
@@ -254,11 +253,26 @@ function AppContent() {
             critiquePins: pins,
           });
 
+          // ---- Critique depth economics: deeper tiers pay less, Ultra costs tokens ----
+          const depthCost = critiqueDepth === "ultra" ? 15 : 0;
+          const depthEarningFactor = critiqueDepth === "fast" ? 0.6 : critiqueDepth === "detailed" ? 0.85 : 1;
+          const earnedAfterDepth = Math.round(total * depthEarningFactor);
+          const netTotal = earnedAfterDepth - depthCost;
+
           // ---- Streak bonus: recordUpload computes the new streak and returns the bonus ----
-          const uploadResult = recordUpload(medium, total);
-          const finalTotal = doublerArmed ? total * 2 : total;
+          const uploadResult = recordUpload(medium, netTotal);
+          const finalTotal = doublerArmed ? netTotal * 2 : netTotal;
           if (doublerArmed) setDoublerArmed(false);
           addTokens(finalTotal + uploadResult.streakBonus, `Artwork analyzed — ${normalizedSkill} level${doublerArmed ? " (doubled)" : ""}`);
+
+          const depthBreakdown: TokenBreakdownLine[] = [];
+          if (critiqueDepth === "fast") {
+            depthBreakdown.push({ label: "Fast critique (0.6x)", amount: -Math.round(total * 0.4), type: "penalty" });
+          } else if (critiqueDepth === "detailed") {
+            depthBreakdown.push({ label: "Detailed critique (0.85x)", amount: earnedAfterDepth - total, type: "penalty" });
+          } else if (critiqueDepth === "ultra") {
+            depthBreakdown.push({ label: "Ultra critique fee", amount: -depthCost, type: "penalty" });
+          }
 
           setAnalysis({
             loading: false,
@@ -268,7 +282,7 @@ function AppContent() {
             aiDetected: false,
             skillLevel: normalizedSkill,
             tokensAwarded: finalTotal,
-            tokenBreakdown: breakdown,
+            tokenBreakdown: [...breakdown, ...depthBreakdown],
             critiquePins: pins,
             savedToPortfolio: false,
           });

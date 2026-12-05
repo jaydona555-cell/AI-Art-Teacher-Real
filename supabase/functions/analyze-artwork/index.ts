@@ -260,7 +260,7 @@ async function callGemini(model: string, apiKey: string, body: Record<string, un
   });
 }
 
-async function callOpenAIVision(apiKey: string, systemPrompt: string, userPrompt: string, imageBase64: string, mimeType: string, maxTokens: number, temperature: number): Promise<Response> {
+async function callOpenAIVision(apiKey: string, systemPrompt: string, userPrompt: string, imageBase64: string, mimeType: string, maxTokens: number, temperature: number, signal?: AbortSignal): Promise<Response> {
   return fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
@@ -277,6 +277,7 @@ async function callOpenAIVision(apiKey: string, systemPrompt: string, userPrompt
       temperature,
       response_format: { type: "json_object" },
     }),
+    signal,
   });
 }
 
@@ -293,11 +294,28 @@ async function callOpenAIText(apiKey: string, messages: Array<{ role: string; co
 // giving up.  Returns on the first success.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: string, imageBase64: string, mimeType: string, userPrompt: string, maxTokens: number, temperature: number, useJsonSchema: boolean): Promise<ApiCallResult> {
+// Overall wall-clock budget for the entire request — the platform kills the
+// function around 150s and the browser drops dead connections, so staying
+// under this is what prevents "Failed to fetch" for the user.
+const REQUEST_DEADLINE_MS = 120000;
+
+function deadlineFromStart(start: number): number {
+  return start + REQUEST_DEADLINE_MS;
+}
+
+function timeRemainingMs(deadline: number): number {
+  return deadline - Date.now();
+}
+
+async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: string, imageBase64: string, mimeType: string, userPrompt: string, maxTokens: number, temperature: number, useJsonSchema: boolean, deadline: number = Date.now() + REQUEST_DEADLINE_MS): Promise<ApiCallResult> {
   for (let i = 0; i < models.length; i++) {
+    const remaining = timeRemainingMs(deadline);
+    if (remaining < 15000) {
+      break; // not enough time for another full model attempt — go to fallback
+    }
     const model = models[i];
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 55000);
+    const timeout = setTimeout(() => controller.abort(), Math.min(55000, remaining - 5000));
     try {
       const body: Record<string, unknown> = {
         system_instruction: { parts: [{ text: systemPrompt }] },
@@ -341,7 +359,11 @@ async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: s
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) return { ok: true, text };
       }
-      if (resp.status === 429) await new Promise((r) => setTimeout(r, backoffDelay(i)));
+      if (resp.status === 429) {
+        const backoff = backoffDelay(i);
+        if (timeRemainingMs(deadline) < backoff + 15000) break;
+        await new Promise((r) => setTimeout(r, backoff));
+      }
     } catch {
       clearTimeout(timeout);
     }
@@ -378,7 +400,9 @@ async function tryGeminiTextOnly(models: string[], apiKey: string, systemPrompt:
 async function tryOpenAIVisionAnalysis(apiKey: string, systemPrompt: string, imageBase64: string, mimeType: string): Promise<ApiCallResult> {
   if (!apiKey) return { ok: false, text: "", error: "OpenAI API key not configured" };
   try {
-    const resp = await callOpenAIVision(apiKey, systemPrompt, "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", imageBase64, mimeType || "image/jpeg", 4096, 0.7);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    const resp = await callOpenAIVision(apiKey, systemPrompt, "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", imageBase64, mimeType || "image/jpeg", 4096, 0.7, controller.signal).finally(() => clearTimeout(timeout));
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
       return { ok: false, text: "", error: `OpenAI error: ${errText.slice(0, 200)}` };
@@ -929,13 +953,15 @@ Respond with ONLY a valid JSON object:
       return new Response(JSON.stringify({ error: "No image provided" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // Step 1: AI detection pre-check
+    // Step 1: AI detection pre-check (skip if time budget already tight)
+    const requestStart = Date.now();
+    const deadline = deadlineFromStart(requestStart);
     let aiDetected = false;
     let aiResult: ApiCallResult = { ok: false, text: "" };
     if (geminiApiKey) {
-      aiResult = await tryGeminiVision(ALL_VISION_MODELS, geminiApiKey, AI_DETECTION_PROMPT, imageBase64, mimeType || "image/jpeg", "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", 256, 0.2, false);
+      aiResult = await tryGeminiVision(ALL_VISION_MODELS.slice(0, 3), geminiApiKey, AI_DETECTION_PROMPT, imageBase64, mimeType || "image/jpeg", "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", 256, 0.2, false, deadline);
     }
-    if (!aiResult.ok) {
+    if (!aiResult.ok && openaiApiKey && timeRemainingMs(deadline) > 30000) {
       aiResult = await tryOpenAIAIDetection(openaiApiKey, imageBase64, mimeType || "image/jpeg");
     }
 
@@ -967,14 +993,16 @@ Respond with ONLY a valid JSON object:
 
     let result: ApiCallResult = { ok: false, text: "", error: "No API keys" };
     if (geminiApiKey) {
-      result = await tryGeminiVision(ALL_VISION_MODELS, geminiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg", "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", 8192, 0.7, true);
+      result = await tryGeminiVision(ALL_VISION_MODELS, geminiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg", "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", 8192, 0.7, true, deadline);
     }
-    if (!result.ok) {
+    if (!result.ok && timeRemainingMs(deadline) > 10000) {
       result = await tryOpenAIVisionAnalysis(openaiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg");
     }
 
     if (!result.ok || !result.text) {
-      const message = result.error || "All AI providers are currently rate-limited. Please try again in a moment.";
+      const message = result.error && result.error.includes("rate-limited")
+        ? result.error
+        : "The analysis took too long to complete. Please try again — this usually succeeds on a second attempt.";
       return new Response(JSON.stringify({ error: message, status: 502 }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 

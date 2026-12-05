@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ImageIcon, X, Trash2, Coins, Calendar, MapPin, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
+import { ImageIcon, X, Trash2, Coins, Calendar, MapPin, Sparkles, ChevronLeft, ChevronRight, Zap, Gauge, Microscope, Gem } from "lucide-react";
 import type { PortfolioEntry } from "@/hooks/usePortfolio";
 import { SKILL_LABELS, type SkillLevel } from "@/lib/scoring";
 import JourneyTracker from "@/components/JourneyTracker";
@@ -13,6 +13,26 @@ const SKILL_COLORS: Record<SkillLevel, string> = {
   professional: "from-accent-coral to-accent-peach",
   master: "from-accent-rose to-accent-rose-light",
 };
+
+const DEPTH_ICONS = { fast: Zap, normal: Gauge, detailed: Microscope, ultra: Gem } as const;
+
+const DEPTH_COLORS = {
+  fast: "text-sky-700 bg-sky-100/80",
+  normal: "text-emerald-700 bg-emerald-100/80",
+  detailed: "text-amber-700 bg-amber-100/80",
+  ultra: "text-rose-700 bg-rose-100/80",
+} as const;
+
+function DepthBadge({ depth }: { depth: string | null | undefined }) {
+  if (!depth || !(depth in DEPTH_ICONS)) return null;
+  const Icon = DEPTH_ICONS[depth as keyof typeof DEPTH_ICONS];
+  return (
+    <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full ${DEPTH_COLORS[depth as keyof typeof DEPTH_COLORS]}`}>
+      <Icon size={9} />
+      {depth}
+    </span>
+  );
+}
 
 interface PortfolioProps {
   entries: PortfolioEntry[];
@@ -107,10 +127,13 @@ export default function Portfolio({ entries, loading, error, onDelete }: Portfol
                   <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full text-white bg-gradient-to-r ${SKILL_COLORS[entry.skill_level]}`}>
                     {SKILL_LABELS[entry.skill_level]}
                   </span>
-                  <span className="flex items-center gap-0.5 text-[11px] font-bold text-accent-amber-deep">
-                    <Coins size={11} />
-                    +{entry.tokens_earned}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <DepthBadge depth={entry.critique_depth} />
+                    <span className="flex items-center gap-0.5 text-[11px] font-bold text-accent-amber-deep">
+                      <Coins size={11} />
+                      +{entry.tokens_earned}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-[10px] text-warm-taupe mt-1.5 flex items-center gap-1">
                   <Calendar size={9} />
@@ -176,6 +199,7 @@ export default function Portfolio({ entries, loading, error, onDelete }: Portfol
                   <span className={`text-xs font-bold uppercase tracking-wide px-2.5 py-1 rounded-full text-white bg-gradient-to-r ${SKILL_COLORS[selected.skill_level]}`}>
                     {SKILL_LABELS[selected.skill_level]}
                   </span>
+                  <DepthBadge depth={selected.critique_depth} />
                   <span className="flex items-center gap-1 text-sm font-bold text-accent-amber-deep">
                     <Coins size={14} />
                     +{selected.tokens_earned}

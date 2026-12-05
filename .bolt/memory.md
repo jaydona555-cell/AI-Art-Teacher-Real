@@ -6,6 +6,7 @@
 - Users can ask follow-up questions about feedback via a chat flow tied to specific artwork/feedback results.
 - Sketching Workspace (canvas with sticky notes), AI mentor/feedback loop, Leaderboard, and a token economy with a Token Shop.
 - Workflow goal: quick loop from idea → sketch → AI critique → rewards.
+- Critique history (Gallery/Portfolio) shows past analyses as cards with detail view.
 
 ## Brand personality & voice
 
@@ -21,6 +22,8 @@
 - Icons via lucide-react; styling via Tailwind; imports via `@/` alias (per `.bolt/prompt`).
 - TokenShop groups items into categories (Tools / Cosmetic) and displays challenge-generator results inline in the shop UI.
 - Critique depth selector lives in the header next to the medium picker, offering Fast / Normal / Detailed / Ultra levels; choice persists between visits.
+- History cards show a colored depth badge next to token count: blue Fast (bolt), green Normal (gauge), amber Detailed (microscope), rose Ultra (gem); same badge appears in detail modal header.
+- Legacy entries without a stored depth show no badge rather than a misleading default.
 
 ## Decisions, constraints & rationale
 
@@ -37,13 +40,15 @@
   - Normal: original balanced critique.
   - Detailed: step-by-step corrections, practice exercises, study recommendations.
   - Ultra: 5+ micro-level strengths, 5+ growth items, plus "Microscopic Observations," "Color Temperature Map," and "Edge Analysis" sections dissecting strokes, value shifts, rim lights.
-- Depth persistence implemented via a dedicated context (CritiqueDepthContext) wired through App.tsx alongside RewardContext.
+- Depth persistence implemented via CritiqueDepthContext wired through App.tsx alongside RewardContext.
+- Critique depth is now saved with each artwork record (schema addition) and threaded through save → history hook → Portfolio cards/modal; ~104 pre-existing entries have no depth recorded and intentionally render without a badge.
 - A provider-related crash diagnostic appeared during development; determined to be a stale HMR artifact — build/deploy clean, no code fix needed.
 
 ## Open questions & assumptions
 
 - Edge function platform not yet confirmed (likely Supabase).
 - Full scope of artwork analysis features beyond follow-up chat unclear.
-- Unknown whether multiple artworks/sessions/rewards persist per user across sessions (shop purchases likely session-only currently; depth choice does persist).
+- Unknown whether multiple artworks/sessions/rewards persist per user across sessions (shop purchases likely session-only currently; depth choice and saved critiques with depth do persist).
 - Leaderboard and backgrounds exist but full behavior isn't yet mapped.
 - Token economy balance (earn rates vs. prices) not yet tuned; critique-depth token costs not yet balanced.
+- Whether legacy depth-less history entries should be backfilled or relabeled is undecided (currently left badge-less).

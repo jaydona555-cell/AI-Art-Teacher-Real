@@ -286,6 +286,7 @@ function AppContent() {
               mediumMatch: data.mediumMatch === true,
               isAnalog: data.isAnalog === true,
               experimentationLevel: data.experimentationLevel || "low",
+              critiqueDepth: critiqueDepth,
             }).then((saved) => {
               if (saved) setAnalysis((prev) => ({ ...prev, savedToPortfolio: true }));
             });

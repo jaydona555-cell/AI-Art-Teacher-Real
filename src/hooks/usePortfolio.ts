@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase, ARTWORKS_BUCKET } from "@/lib/supabase";
 import type { SkillLevel, CritiquePin } from "@/lib/scoring";
+import type { CritiqueDepth } from "@/context/CritiqueDepthContext";
 
 export interface PortfolioEntry {
   id: string;
@@ -14,6 +15,7 @@ export interface PortfolioEntry {
   medium_match: boolean;
   is_analog: boolean;
   experimentation_level: "high" | "medium" | "low";
+  critique_depth: CritiqueDepth;
   created_at: string;
 }
 
@@ -27,6 +29,7 @@ export interface NewPortfolioEntry {
   mediumMatch: boolean;
   isAnalog: boolean;
   experimentationLevel: "high" | "medium" | "low";
+  critiqueDepth: CritiqueDepth;
 }
 
 export function usePortfolio() {
@@ -83,6 +86,7 @@ export function usePortfolio() {
             medium_match: entry.mediumMatch,
             is_analog: entry.isAnalog,
             experimentation_level: entry.experimentationLevel,
+            critique_depth: entry.critiqueDepth,
           })
           .select()
           .single();

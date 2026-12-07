@@ -39,7 +39,11 @@ function generateFloats(count: number, seed: number): FloatElement[] {
   }));
 }
 
-interface BrushStroke {
+// ─────────────────────────────────────────────────────────────────────────────
+// Shared SVG brush-stroke texture — soft tapered stroke with bristle marks
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface StrokeSpec {
   id: number;
   x: number;
   y: number;
@@ -47,110 +51,288 @@ interface BrushStroke {
   height: number;
   rotate: number;
   opacity: number;
-  delay: number;
-  duration: number;
+  color: string;
+  bristles: number;
 }
 
-function generateStrokes(count: number, seed: number): BrushStroke[] {
+function generateStrokeSpecs(count: number, seed: number, colors: string[], bristles: number): StrokeSpec[] {
   const rng = seededRandom(seed);
   return Array.from({ length: count }, (_, i) => ({
     id: i,
-    x: rng() * 100,
-    y: rng() * 100,
-    width: 80 + rng() * 200,
-    height: 12 + rng() * 30,
-    rotate: (rng() - 0.5) * 80,
-    opacity: 0.08 + rng() * 0.15,
-    delay: rng() * 5,
-    duration: 10 + rng() * 15,
+    x: 4 + rng() * 88,
+    y: 4 + rng() * 88,
+    width: 120 + rng() * 220,
+    height: 16 + rng() * 30,
+    rotate: (rng() - 0.5) * 70,
+    opacity: 0.1 + rng() * 0.16,
+    color: colors[i % colors.length],
+    bristles,
   }));
 }
 
+/**
+ * A single paint stroke rendered as SVG: a soft tapered body with visible
+ * bristle streaks running along its length. The `wetness` prop controls
+ * edge irregularity (feTurbulence displacement) — high for wet-on-wet
+ * watercolor, low for creamy gouache.
+ */
+function PaintStroke({ spec, wetness, uid }: { spec: StrokeSpec; wetness: number; uid: string }) {
+  const { width: w, height: h, color, bristles } = spec;
+  const rng = seededRandom(spec.id * 977 + 13);
+  const mid = h / 2;
+
+  // Tapered body: thick in the middle, pointed at both ends
+  const bodyPath = `M 0 ${mid}
+    C ${w * 0.2} ${mid - h * 0.55}, ${w * 0.7} ${mid - h * 0.6}, ${w} ${mid}
+    C ${w * 0.7} ${mid + h * 0.6}, ${w * 0.2} ${mid + h * 0.55}, 0 ${mid} Z`;
+
+  // Bristle streaks: thin lines along the stroke with varied offset/opacity
+  const bristleLines = Array.from({ length: bristles }, (_, i) => {
+    const offset = (i / Math.max(1, bristles - 1)) * h * 0.8 + h * 0.1;
+    const wob = (rng() - 0.5) * h * 0.25;
+    const isLight = i % 2 === 0;
+    return (
+      <line
+        key={i}
+        x1={w * 0.04}
+        y1={offset}
+        x2={w * (0.86 + rng() * 0.12)}
+        y2={offset + wob}
+        stroke={isLight ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.28)"}
+        strokeWidth={0.8 + rng() * 1.2}
+        strokeLinecap="round"
+        opacity={0.35 + rng() * 0.4}
+      />
+    );
+  });
+
+  return (
+    <motion.svg
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      className="absolute overflow-visible"
+      style={{
+        left: `${spec.x}%`,
+        top: `${spec.y}%`,
+        opacity: spec.opacity,
+        transform: `rotate(${spec.rotate}deg)`,
+        filter: wetness > 0 ? `url(#${uid}-wet)` : undefined,
+      }}
+      animate={{ x: [0, 14, 0] }}
+      transition={{ duration: 14 + (spec.id % 5) * 3, repeat: Infinity, ease: "easeInOut" }}
+    >
+      <defs>
+        <filter id={`${uid}-wet`} x="-20%" y="-150%" width="140%" height="400%">
+          <feTurbulence type="fractalNoise" baseFrequency={`0.012 ${0.05 + wetness * 0.06}`} numOctaves={3} seed={spec.id * 7} result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale={wetness} />
+        </filter>
+        <linearGradient id={`${uid}-body-${spec.id}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor={color} stopOpacity={0} />
+          <stop offset="18%" stopColor={color} stopOpacity={0.85} />
+          <stop offset="75%" stopColor={color} />
+          <stop offset="100%" stopColor={color} stopOpacity={0.3} />
+        </linearGradient>
+      </defs>
+      <path d={bodyPath} fill={`url(#${uid}-body-${spec.id})`} />
+      {bristleLines}
+    </motion.svg>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Watercolor — soft flowing color blooms with bleeding edges
+// Watercolor — wet-on-wet blooms, pooling pigment, excess water droplets
 // ─────────────────────────────────────────────────────────────────────────────
 
+interface WaterPool {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+  points: string;
+  color: string;
+  delay: number;
+  duration: number;
+  opacity: number;
+}
+
+function generatePools(count: number, seed: number, colors: string[]): WaterPool[] {
+  const rng = seededRandom(seed);
+  return Array.from({ length: count }, (_, i) => {
+    const r = 60 + rng() * 130;
+    const cx = r;
+    const cy = r;
+    // Irregular blob: 8 anchor points jittered around a circle
+    const pts = Array.from({ length: 8 }, (_, a) => {
+      const angle = (a / 8) * Math.PI * 2;
+      const jr = r * (0.72 + rng() * 0.5);
+      return `${(cx + jr * Math.cos(angle)).toFixed(1)},${(cy + jr * Math.sin(angle)).toFixed(1)}`;
+    });
+    return {
+      id: i,
+      x: rng() * 90,
+      y: rng() * 90,
+      r,
+      points: `M ${pts.join(" L ")} Z`,
+      color: colors[i % colors.length],
+      delay: rng() * 6,
+      duration: 12 + rng() * 10,
+      opacity: 0.14 + rng() * 0.16,
+    };
+  });
+}
+
 function WatercolorBackground() {
-  const blooms = useMemo(() => generateFloats(8, 42), []);
-  const colors = ["#a8d5e2", "#c5b8e8", "#f0c8d8", "#b8e0c8", "#e8d5b8"];
+  const pools = useMemo(
+    () => generatePools(7, 42, ["#7cb8c9", "#9b8cc9", "#d98ca3", "#7cab8f", "#c9a86a"]),
+    []
+  );
+  const blooms = useMemo(() => generateFloats(6, 43), []);
+  const droplets = useMemo(() => generateFloats(10, 44), []);
 
   return (
     <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
       <div className="absolute inset-0 bg-gradient-to-br from-sky-50 via-white to-indigo-50/40" />
-      {blooms.map((b) => {
-        const color = colors[b.id % colors.length];
-        return (
-          <motion.div
-            key={b.id}
-            className="absolute rounded-full"
-            style={{
-              left: `${b.left}%`,
-              top: `${b.top}%`,
-              width: `${b.size * 3}px`,
-              height: `${b.size * 3}px`,
-              background: `radial-gradient(circle, ${color} 0%, transparent 70%)`,
-              opacity: b.opacity,
-              filter: "blur(20px)",
-            }}
-            animate={{
-              x: [0, b.drift, 0],
-              y: [0, -b.drift * 0.6, 0],
-              scale: [1, 1.15, 1],
-            }}
-            transition={{
-              duration: b.duration,
-              delay: b.delay,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-          />
-        );
-      })}
+
+      {/* Wet-on-wet pigment pools: irregular wet edges, darker rim where water carried the pigment */}
+      <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+        <defs>
+          <filter id="wc-pool-wet" x="-30%" y="-30%" width="160%" height="160%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.018 0.026" numOctaves={4} seed={11} result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale={90} />
+          </filter>
+        </defs>
+        {pools.map((p) => (
+          <motion.g
+            key={p.id}
+            style={{ transformOrigin: "center" }}
+            animate={{ scale: [1, 1.06, 1] }}
+            transition={{ duration: p.duration, delay: p.delay, repeat: Infinity, ease: "easeInOut" }}
+          >
+            <g transform={`translate(${(p.x / 100) * 1440 - p.r}, ${(p.y / 100) * 900 - p.r})`} filter="url(#wc-pool-wet)">
+              {/* pooling body */}
+              <path d={p.points} fill={p.color} opacity={p.opacity} />
+              {/* darker wet edge — pigment collects where the water dries */}
+              <path d={p.points} fill="none" stroke={p.color} strokeWidth={6} opacity={p.opacity * 1.4} />
+            </g>
+          </motion.g>
+        ))}
+      </svg>
+
+      {/* Soft drifting blooms (existing softness, kept as underlayer) */}
+      {blooms.map((b) => (
+        <motion.div
+          key={b.id}
+          className="absolute rounded-full"
+          style={{
+            left: `${b.left}%`,
+            top: `${b.top}%`,
+            width: `${b.size * 3}px`,
+            height: `${b.size * 3}px`,
+            background: "radial-gradient(circle, #a8d5e2 0%, transparent 70%)",
+            opacity: b.opacity * 0.7,
+            filter: "blur(24px)",
+          }}
+          animate={{ x: [0, b.drift, 0], y: [0, -b.drift * 0.6, 0], scale: [1, 1.15, 1] }}
+          transition={{ duration: b.duration, delay: b.delay, repeat: Infinity, ease: "easeInOut" }}
+        />
+      ))}
+
+      {/* Excess water droplets: tiny glossy beads that slide slowly */}
+      {droplets.map((d) => (
+        <motion.div
+          key={d.id}
+          className="absolute rounded-full"
+          style={{
+            left: `${d.left}%`,
+            top: `${d.top}%`,
+            width: `${3 + d.size * 0.08}px`,
+            height: `${4 + d.size * 0.1}px`,
+            background: "radial-gradient(circle at 35% 30%, rgba(255,255,255,0.9), rgba(168,213,226,0.45) 55%, rgba(140,190,210,0.25))",
+            boxShadow: "0 1px 3px rgba(100,150,170,0.25)",
+            opacity: 0.5,
+          }}
+          animate={{ y: [0, -18 - d.size * 0.3, 0], opacity: [0.5, 0.3, 0.5] }}
+          transition={{ duration: d.duration, delay: d.delay, repeat: Infinity, ease: "easeInOut" }}
+        />
+      ))}
+
+      {/* Soft brushstroke sweeps across the wash */}
+      {generateStrokeSpecs(4, 45, ["#a8d5e2", "#c5b8e8"], 6).map((s) => (
+        <PaintStroke key={s.id} spec={s} wetness={26} uid={`wc-${s.id}`} />
+      ))}
     </div>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Oil Paint — thick textured brush strokes with impasto feel
+// Oil Paint — impasto strokes with visible bristle ridges
 // ─────────────────────────────────────────────────────────────────────────────
 
 function OilPaintBackground() {
-  const strokes = useMemo(() => generateStrokes(12, 137), []);
-  const colors = ["#d4a574", "#c97b5e", "#8b6f47", "#a89060", "#d8b890"];
+  const strokes = useMemo(
+    () => generateStrokeSpecs(9, 137, ["#c98a52", "#b56a4a", "#8b6f47", "#a89060", "#d8b890"], 9),
+    []
+  );
+  const underlayer = useMemo(() => generateFloats(6, 138), []);
 
   return (
     <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
       <div className="absolute inset-0 bg-gradient-to-br from-amber-50 via-orange-50/30 to-stone-100" />
-      {strokes.map((s) => {
-        const color = colors[s.id % colors.length];
-        return (
-          <motion.div
-            key={s.id}
-            className="absolute rounded-full"
-            style={{
-              left: `${s.x}%`,
-              top: `${s.y}%`,
-              width: `${s.width}px`,
-              height: `${s.height}px`,
-              background: `linear-gradient(90deg, ${color}, transparent)`,
-              opacity: s.opacity,
-              borderRadius: "50%",
-              transform: `rotate(${s.rotate}deg)`,
-              filter: "blur(2px)",
-            }}
-            animate={{
-              x: [0, 15, 0],
-              opacity: [s.opacity, s.opacity * 1.5, s.opacity],
-            }}
-            transition={{
-              duration: s.duration,
-              delay: s.delay,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
-          />
-        );
-      })}
+
+      {/* Soft underlayer washes */}
+      {underlayer.map((b) => (
+        <motion.div
+          key={b.id}
+          className="absolute rounded-full"
+          style={{
+            left: `${b.left}%`,
+            top: `${b.top}%`,
+            width: `${b.size * 3}px`,
+            height: `${b.size * 3}px`,
+            background: "radial-gradient(circle, #d4a574 0%, transparent 70%)",
+            opacity: b.opacity * 0.6,
+            filter: "blur(30px)",
+          }}
+          animate={{ x: [0, b.drift, 0], scale: [1, 1.1, 1] }}
+          transition={{ duration: b.duration, delay: b.delay, repeat: Infinity, ease: "easeInOut" }}
+        />
+      ))}
+
+      {/* Impasto strokes: thick paint body, bristle marks, ridge highlight + shadow */}
+      {strokes.map((s) => (
+        <div key={s.id} className="absolute" style={{ left: `${s.x}%`, top: `${s.y}%`, opacity: s.opacity * 1.6, transform: `rotate(${s.rotate}deg)` }}>
+          <PaintStroke spec={{ ...s, x: 0, y: 0 }} wetness={7} uid={`oil-${s.id}`} />
+        </div>
+      ))}
+
+      {/* Impasto ridge highlights — short raised dabs catching the light */}
+      <svg className="absolute inset-0 w-full h-full">
+        {(() => {
+          const rng = seededRandom(139);
+          return Array.from({ length: 22 }, (_, i) => {
+            const x = rng() * 100;
+            const y = rng() * 100;
+            const len = 14 + rng() * 30;
+            const ang = (rng() - 0.5) * 60;
+            return (
+              <motion.line
+                key={i}
+                x1={`${x}%`}
+                y1={`${y}%`}
+                x2={`${x + len * 0.6}%`}
+                y2={`${y}%`}
+                stroke="rgba(255,255,255,0.35)"
+                strokeWidth={2 + rng() * 2.5}
+                strokeLinecap="round"
+                transform={`rotate(${ang} ${x} ${y})`}
+                animate={{ opacity: [0.25, 0.45, 0.25] }}
+                transition={{ duration: 8 + rng() * 8, repeat: Infinity, ease: "easeInOut", delay: rng() * 5 }}
+              />
+            );
+          });
+        })()}
+      </svg>
     </div>
   );
 }
@@ -197,46 +379,50 @@ function CharcoalBackground() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Gouache — creamy pastel blocks with soft edges
+// Gouache — creamy pastel blocks with pastel-style blended edges
 // ─────────────────────────────────────────────────────────────────────────────
 
 function GouacheBackground() {
-  const blocks = useMemo(() => generateStrokes(10, 201), []);
-  const colors = ["#f2c4a0", "#a8d4c0", "#d4b8e8", "#f0e0a0", "#b8d0e8"];
+  const strokes = useMemo(
+    () => generateStrokeSpecs(8, 201, ["#e8a87c", "#8fc9ae", "#c3a3d8", "#e5d48a", "#a3c4e0"], 5),
+    []
+  );
+  const blocks = useMemo(() => generateFloats(8, 202), []);
 
   return (
     <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
       <div className="absolute inset-0 bg-gradient-to-br from-rose-50/60 via-cream to-emerald-50/40" />
-      {blocks.map((b) => {
-        const color = colors[b.id % colors.length];
+
+      {/* Creamy pastel blocks with blended (faded) edges */}
+      {blocks.map((b, i) => {
+        const colors = ["#f2c4a0", "#a8d4c0", "#d4b8e8", "#f0e0a0", "#b8d0e8"];
+        const color = colors[i % colors.length];
         return (
           <motion.div
             key={b.id}
             className="absolute"
             style={{
-              left: `${b.x}%`,
-              top: `${b.y}%`,
-              width: `${b.width}px`,
-              height: `${b.height * 1.5}px`,
-              background: color,
+              left: `${b.left}%`,
+              top: `${b.top}%`,
+              width: `${b.size * 2.4}px`,
+              height: `${b.size * 1.3}px`,
+              borderRadius: "50%",
+              background: `radial-gradient(ellipse at center, ${color} 30%, transparent 72%)`,
               opacity: b.opacity,
-              borderRadius: "12px",
-              transform: `rotate(${b.rotate}deg)`,
-              filter: "blur(8px)",
+              filter: "blur(10px)",
             }}
-            animate={{
-              scale: [1, 1.08, 1],
-              opacity: [b.opacity, b.opacity * 1.3, b.opacity],
-            }}
-            transition={{
-              duration: b.duration,
-              delay: b.delay,
-              repeat: Infinity,
-              ease: "easeInOut",
-            }}
+            animate={{ scale: [1, 1.08, 1], opacity: [b.opacity, b.opacity * 1.3, b.opacity] }}
+            transition={{ duration: b.duration, delay: b.delay, repeat: Infinity, ease: "easeInOut" }}
           />
         );
       })}
+
+      {/* Pastel-style blended strokes: soft chalky body, feathered edges */}
+      {strokes.map((s) => (
+        <div key={s.id} className="absolute" style={{ left: `${s.x}%`, top: `${s.y}%`, opacity: s.opacity * 1.4, transform: `rotate(${s.rotate}deg)` }}>
+          <PaintStroke spec={{ ...s, x: 0, y: 0 }} wetness={0} uid={`gc-${s.id}`} />
+        </div>
+      ))}
     </div>
   );
 }

@@ -248,7 +248,7 @@ interface ApiCallResult {
 }
 
 function backoffDelay(attempt: number): number {
-  return Math.min(2000 * Math.pow(2, attempt), 8000);
+  return Math.min(800 * Math.pow(2, attempt), 3000);
 }
 
 async function callGemini(model: string, apiKey: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
@@ -299,6 +299,10 @@ async function callOpenAIText(apiKey: string, messages: Array<{ role: string; co
 // under this is what prevents "Failed to fetch" for the user.
 const REQUEST_DEADLINE_MS = 120000;
 
+// Max time a single model attempt may block before falling through to the
+// next one. Long per-model hangs are the main source of slow responses.
+const PER_MODEL_TIMEOUT_MS = 25000;
+
 function deadlineFromStart(start: number): number {
   return start + REQUEST_DEADLINE_MS;
 }
@@ -310,12 +314,12 @@ function timeRemainingMs(deadline: number): number {
 async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: string, imageBase64: string, mimeType: string, userPrompt: string, maxTokens: number, temperature: number, useJsonSchema: boolean, deadline: number = Date.now() + REQUEST_DEADLINE_MS): Promise<ApiCallResult> {
   for (let i = 0; i < models.length; i++) {
     const remaining = timeRemainingMs(deadline);
-    if (remaining < 15000) {
+    if (remaining < PER_MODEL_TIMEOUT_MS - 5000) {
       break; // not enough time for another full model attempt — go to fallback
     }
     const model = models[i];
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), Math.min(55000, remaining - 5000));
+    const timeout = setTimeout(() => controller.abort(), Math.min(PER_MODEL_TIMEOUT_MS, remaining - 5000));
     try {
       const body: Record<string, unknown> = {
         system_instruction: { parts: [{ text: systemPrompt }] },
@@ -401,7 +405,7 @@ async function tryOpenAIVisionAnalysis(apiKey: string, systemPrompt: string, ima
   if (!apiKey) return { ok: false, text: "", error: "OpenAI API key not configured" };
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
+    const timeout = setTimeout(() => controller.abort(), 30000);
     const resp = await callOpenAIVision(apiKey, systemPrompt, "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", imageBase64, mimeType || "image/jpeg", 4096, 0.7, controller.signal).finally(() => clearTimeout(timeout));
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
@@ -953,33 +957,32 @@ Respond with ONLY a valid JSON object:
       return new Response(JSON.stringify({ error: "No image provided" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // Step 1: AI detection pre-check (skip if time budget already tight)
+    // AI detection runs IN PARALLEL with the main analysis — waiting for it
+    // to finish first added its full duration to every request.
     const requestStart = Date.now();
     const deadline = deadlineFromStart(requestStart);
-    let aiDetected = false;
-    let aiResult: ApiCallResult = { ok: false, text: "" };
-    if (geminiApiKey) {
-      aiResult = await tryGeminiVision(ALL_VISION_MODELS.slice(0, 3), geminiApiKey, AI_DETECTION_PROMPT, imageBase64, mimeType || "image/jpeg", "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", 256, 0.2, false, deadline);
-    }
-    if (!aiResult.ok && openaiApiKey && timeRemainingMs(deadline) > 30000) {
-      aiResult = await tryOpenAIAIDetection(openaiApiKey, imageBase64, mimeType || "image/jpeg");
-    }
 
-    if (aiResult.ok && aiResult.text) {
-      try {
-        const jsonMatch = aiResult.text.match(/\{[^}]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          aiDetected = parsed.aiGenerated === true && parsed.confidence === "high";
-        }
-      } catch { /* proceed */ }
-    }
+    const detectionPromise = (async (): Promise<boolean> => {
+      let aiResult: ApiCallResult = { ok: false, text: "" };
+      if (geminiApiKey) {
+        aiResult = await tryGeminiVision(ALL_VISION_MODELS.slice(0, 3), geminiApiKey, AI_DETECTION_PROMPT, imageBase64, mimeType || "image/jpeg", "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", 256, 0.2, false, deadline);
+      }
+      if (!aiResult.ok && openaiApiKey && timeRemainingMs(deadline) > 30000) {
+        aiResult = await tryOpenAIAIDetection(openaiApiKey, imageBase64, mimeType || "image/jpeg");
+      }
+      if (aiResult.ok && aiResult.text) {
+        try {
+          const jsonMatch = aiResult.text.match(/\{[^}]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            return parsed.aiGenerated === true && parsed.confidence === "high";
+          }
+        } catch { /* proceed */ }
+      }
+      return false;
+    })();
 
-    if (aiDetected) {
-      return new Response(JSON.stringify({ aiDetected: true, feedback: null }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-
-    // Step 2: Main artwork analysis
+    // Main artwork analysis
     let systemPrompt = SYSTEM_PROMPT_BASE;
     if (preferredMedium && preferredMedium !== "none" && preferredMedium !== "") {
       systemPrompt += buildMediumPrompt(preferredMedium);
@@ -992,11 +995,19 @@ Respond with ONLY a valid JSON object:
     systemPrompt += OUTPUT_FORMAT;
 
     let result: ApiCallResult = { ok: false, text: "", error: "No API keys" };
+    // Cap output by depth — generation time scales with output length, so
+    // fast critiques should not reserve room for an ultra-length essay.
+    const depthMaxTokens: Record<string, number> = { fast: 2048, normal: 4096, detailed: 6144, ultra: 8192 };
     if (geminiApiKey) {
-      result = await tryGeminiVision(ALL_VISION_MODELS, geminiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg", "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", 8192, 0.7, true, deadline);
+      result = await tryGeminiVision(ALL_VISION_MODELS, geminiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg", "Please analyze this artwork and provide your master-level feedback. Respond with ONLY a valid JSON object.", depthMaxTokens[depth] ?? 4096, 0.7, true, deadline);
     }
     if (!result.ok && timeRemainingMs(deadline) > 10000) {
       result = await tryOpenAIVisionAnalysis(openaiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg");
+    }
+
+    const aiDetected = await detectionPromise;
+    if (aiDetected) {
+      return new Response(JSON.stringify({ aiDetected: true, feedback: null }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     if (!result.ok || !result.text) {

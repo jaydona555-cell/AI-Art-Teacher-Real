@@ -28,14 +28,13 @@
 - Backend uses edge functions with a "followup mode" for follow-up chat; AI analysis runs server-side feeding feedback and chat.
 - One-click "Send to Studio" exports sketch (incl. sticky notes) into Studio's upload area.
 - Medium selection triggers a signature sound per medium (watercolor bloom, oil glazing, gouache motif, charcoal scratches, digital blips), played in App.tsx.
-- Token Shop items are functional, wired into behavior:
-  - Tools: Token Doubler (45), Challenge Generator (30), Pro Sketching Kit (55).
-  - Cosmetic: Nature (25) & Cosmic (45) Sticker Packs, Neon Frame (50), Confetti Cannon (20).
+- Token Shop items are functional: Tools — Token Doubler (45), Challenge Generator (30), Pro Sketching Kit (55); Cosmetic — Nature (25) & Cosmic (45) Sticker Packs, Neon Frame (50), Confetti Cannon (20).
 - Token doubler state lives in App.tsx (armed flag passed down to TokenShop callback) to avoid stale-state bugs.
 - Critique depth: four levels adjust the AI prompt, analysis time, and token cost; depth sent to edge function.
   - Fast: two strengths + one improvement. Normal: balanced critique. Detailed: step-by-step corrections, exercises, study recs. Ultra: 5+ micro-strengths, 5+ growth items, plus "Microscopic Observations," "Color Temperature Map," "Edge Analysis" sections.
-- Depth saved with each artwork record (schema addition), threaded through save → history hook → Portfolio cards/modal; ~104 legacy entries lack depth and intentionally render badge-less.
-- **Depth-based token economy (newly wired)**: Fast earns 60% of normal tokens, Normal 100%, Detailed 85%, Ultra costs 15 tokens to run. Token doubler applies to the final amount; streak bonuses stack. A previously noted timeout issue was also fixed.
+- Depth saved with each artwork record, threaded through save → history hook → Portfolio cards/modal; ~104 legacy entries lack depth and intentionally render badge-less.
+- Depth-based token economy: Fast earns 60% of normal tokens, Normal 100%, Detailed 85%, Ultra costs 15 tokens to run. Token doubler applies to final amount; streak bonuses stack. Earlier timeout issue fixed.
+- **Latency optimization pass (shipped to edge function)**: AI-detection pre-check now runs in parallel with the main critique (was sequential, adding full duration to every analysis); per-model attempt timeout reduced 55s → 25s; retry backoff capped at 3s (was up to 8s); output length capped per critique depth so Fast/Normal/Detailed generate proportionally less than Ultra. Ultra remains slowest by design.
 - Earlier provider-related crash diagnostic was a stale HMR artifact; build/deploy clean.
 
 ## Open questions & assumptions
@@ -44,5 +43,6 @@
 - Full scope of artwork analysis features beyond follow-up chat unclear.
 - Multiple artworks/sessions/rewards persistence per user unknown (shop purchases likely session-only; depth choice and saved critiques with depth persist).
 - Leaderboard and backgrounds exist but full behavior isn't yet mapped.
-- Token economy balance (earn rates vs. prices, new depth multipliers, Ultra fee) not yet playtested/tuned.
+- Token economy balance (earn rates vs. prices, depth multipliers, Ultra fee) not yet playtested/tuned.
 - Whether legacy depth-less history entries should be backfilled or relabeled is undecided (currently left badge-less).
+- Whether the parallel detection + reduced timeouts changed detection accuracy or error-handling behavior in practice is unverified; may need user feedback.

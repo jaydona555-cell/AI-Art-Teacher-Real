@@ -37,17 +37,16 @@ import SensoryCheckIn, { type Mood } from "@/components/SensoryCheckIn";
 import TeacherPicker from "@/components/TeacherPicker";
 import { TeacherProvider, useTeacher } from "@/context/TeacherContext";
 import { RewardProvider, useReward } from "@/context/RewardContext";
-import { StickerPlacementProvider, useStickerPlacement } from "@/context/StickerPlacementContext";
+import { StickerPlacementProvider } from "@/context/StickerPlacementContext";
 import { SeasonProvider, useSeason } from "@/context/SeasonContext";
-import { CritiqueDepthProvider, useCritiqueDepth, CRITIQUE_DEPTH_LABELS } from "@/context/CritiqueDepthContext";
-import { useMedium, MEDIUM_API_VALUES } from "@/context/MediumContext";
+import { CritiqueDepthProvider, useCritiqueDepth } from "@/context/CritiqueDepthContext";
+import { MediumProvider, useMedium, MEDIUM_API_VALUES } from "@/context/MediumContext";
 import { AccessibilityProvider, useAccessibility } from "@/context/AccessibilityContext";
 import { AchievementProvider, useAchievements, streakBonusTokens } from "@/context/AchievementContext";
 import { LearningProfileProvider, useLearningProfile, buildProfilePromptString } from "@/context/LearningProfileContext";
 import { usePortfolio } from "@/hooks/usePortfolio";
 import {
   calculateTokens,
-  AI_PENALTY,
   SKILL_LABELS,
   type TokenBreakdownLine,
   type SkillLevel,
@@ -110,7 +109,7 @@ const API_URL = import.meta.env.VITE_SUPABASE_URL;
 const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 function AppContent() {
-  const { tokens, unlocks, addTokens, subtractTokens, activeBackground, purchasedBackgrounds } = useReward();
+  const { tokens, unlocks, addTokens, activeBackground, purchasedBackgrounds } = useReward();
   const { season } = useSeason();
   const { medium } = useMedium();
   const portfolio = usePortfolio();
@@ -538,6 +537,7 @@ function AppContent() {
               </button>
               <PreferredMediumSelector variant={isWinter ? "dark" : "light"} />
               <CritiqueDepthSelector variant={isWinter ? "dark" : "light"} />
+              <TeacherPicker variant={isWinter ? "dark" : "light"} />
               <SeasonalControl />
               <button
                 onClick={() => setAchievementsOpen(true)}
@@ -682,7 +682,7 @@ function AppContent() {
               )}
             </div>
 
-            {selectedFile && !analysis.loading && !hasResult && !analysis.aiDetected && (
+            {selectedFile && !analysis.loading && !hasResult && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -743,7 +743,7 @@ function AppContent() {
                 </motion.div>
               )}
 
-              {analysis.error && (
+              {hasResult && analysis.feedback && (
                 <motion.div
                   key="result"
                   initial={{ opacity: 0, y: 10 }}
@@ -946,7 +946,7 @@ function AppContent() {
       <SensoryCheckIn
         show={checkInShow}
         onSkip={() => { setCheckInShow(false); handleAnalyze(); }}
-        onDone={(_mood: Mood) => { setCheckInShow(false); handleAnalyze(); }}
+        onDone={(m: Mood) => { setCheckInShow(false); setMood(m); handleAnalyze(); }}
       />
 
       <FocusMode active={focusMode} title="Focused Feedback" onClose={() => setFocusMode(false)}>
@@ -971,19 +971,21 @@ export default function App() {
   return (
     <SeasonProvider>
       <MediumProvider>
-        <CritiqueDepthProvider>
-          <AccessibilityProvider>
-            <LearningProfileProvider>
-              <AchievementProvider>
-                <RewardProvider>
-                  <StickerPlacementProvider>
-                    <AppContent />
-                  </StickerPlacementProvider>
-                </RewardProvider>
-              </AchievementProvider>
-            </LearningProfileProvider>
-          </AccessibilityProvider>
-        </CritiqueDepthProvider>
+        <TeacherProvider>
+          <CritiqueDepthProvider>
+            <AccessibilityProvider>
+              <LearningProfileProvider>
+                <AchievementProvider>
+                  <RewardProvider>
+                    <StickerPlacementProvider>
+                      <AppContent />
+                    </StickerPlacementProvider>
+                  </RewardProvider>
+                </AchievementProvider>
+              </LearningProfileProvider>
+            </AccessibilityProvider>
+          </CritiqueDepthProvider>
+        </TeacherProvider>
       </MediumProvider>
     </SeasonProvider>
   );

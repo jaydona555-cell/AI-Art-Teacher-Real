@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Palette, Sparkles, AlertCircle, RotateCcw, Coins, ShieldAlert, Award, Store, FlaskConical, Hand, GalleryHorizontalEnd, ImagePlus, Accessibility, Trophy, Brain, Focus, Layers, Sticker as StickerIcon, BookOpen, Pen, Crown } from "lucide-react";
+import { Palette, Sparkles, AlertCircle, RotateCcw, Coins, Award, Store, FlaskConical, Hand, GalleryHorizontalEnd, ImagePlus, Accessibility, Trophy, Brain, Focus, Layers, Sticker as StickerIcon, BookOpen, Pen, Crown } from "lucide-react";
 import UploadZone from "@/components/UploadZone";
 import LoadingAnalysis from "@/components/LoadingAnalysis";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
@@ -34,11 +34,13 @@ import Leaderboard from "@/components/Leaderboard";
 import Workspace from "@/components/Workspace";
 import StepByStepFeedback from "@/components/StepByStepFeedback";
 import SensoryCheckIn, { type Mood } from "@/components/SensoryCheckIn";
+import TeacherPicker from "@/components/TeacherPicker";
+import { TeacherProvider, useTeacher } from "@/context/TeacherContext";
 import { RewardProvider, useReward } from "@/context/RewardContext";
 import { StickerPlacementProvider, useStickerPlacement } from "@/context/StickerPlacementContext";
 import { SeasonProvider, useSeason } from "@/context/SeasonContext";
-import { MediumProvider, useMedium, MEDIUM_API_VALUES } from "@/context/MediumContext";
 import { CritiqueDepthProvider, useCritiqueDepth, CRITIQUE_DEPTH_LABELS } from "@/context/CritiqueDepthContext";
+import { useMedium, MEDIUM_API_VALUES } from "@/context/MediumContext";
 import { AccessibilityProvider, useAccessibility } from "@/context/AccessibilityContext";
 import { AchievementProvider, useAchievements, streakBonusTokens } from "@/context/AchievementContext";
 import { LearningProfileProvider, useLearningProfile, buildProfilePromptString } from "@/context/LearningProfileContext";
@@ -57,7 +59,6 @@ interface AnalysisState {
   feedback: string | null;
   error: string | null;
   errorType: "generic" | "timeout" | "rate-limit" | null;
-  aiDetected: boolean;
   skillLevel: SkillLevel | null;
   tokensAwarded: number;
   tokenBreakdown: TokenBreakdownLine[];
@@ -77,7 +78,6 @@ const INITIAL_STATE: AnalysisState = {
   feedback: null,
   error: null,
   errorType: null,
-  aiDetected: false,
   skillLevel: null,
   tokensAwarded: 0,
   tokenBreakdown: [],
@@ -134,6 +134,8 @@ function AppContent() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [doublerArmed, setDoublerArmed] = useState(false);
   const { depth: critiqueDepth } = useCritiqueDepth();
+  const { teacher } = useTeacher();
+  const [mood, setMood] = useState<Mood | null>(null);
 
   // Auto-open survey on first visit
   useEffect(() => {
@@ -205,6 +207,8 @@ function AppContent() {
               preferredMedium: MEDIUM_API_VALUES[medium],
               profilePrompt: profilePromptString,
               critiqueDepth,
+              mood,
+              teacherName: teacher.name,
             }),
           });
 
@@ -216,23 +220,6 @@ function AppContent() {
 
           if (!data) {
             throw new Error("No response received from the AI");
-          }
-
-          if (data.aiDetected) {
-            subtractTokens(AI_PENALTY, "AI-generated art detected penalty");
-            setAnalysis({
-              loading: false,
-              feedback: null,
-              error: null,
-              errorType: null,
-              aiDetected: true,
-              skillLevel: null,
-              tokensAwarded: -AI_PENALTY,
-              tokenBreakdown: [],
-              critiquePins: [],
-              savedToPortfolio: false,
-            });
-            return;
           }
 
           // ---- Parse the strict JSON response from the edge function ----
@@ -279,7 +266,6 @@ function AppContent() {
             feedback: feedbackText,
             error: null,
             errorType: null,
-            aiDetected: false,
             skillLevel: normalizedSkill,
             tokensAwarded: finalTotal,
             tokenBreakdown: [...breakdown, ...depthBreakdown],
@@ -335,7 +321,7 @@ function AppContent() {
         error: err instanceof Error ? err.message : "An unexpected error occurred",
       });
     }
-  }, [selectedFile, addTokens, subtractTokens, medium, doublerArmed, critiqueDepth]);
+  }, [selectedFile, addTokens, medium, doublerArmed, critiqueDepth, mood, teacher.name, profilePromptString]);
 
   const handleReset = useCallback(() => {
     handleClear();
@@ -703,10 +689,7 @@ function AppContent() {
                 className="mt-5 flex flex-col items-center gap-3"
               >
                 <button
-                  onClick={() => {
-                    if (learningProfile.profile !== "none") setCheckInShow(true);
-                    else handleAnalyze();
-                  }}
+                  onClick={() => setCheckInShow(true)}
                   className="group inline-flex items-center gap-2.5 bg-gradient-to-r from-accent-amber via-accent-coral to-accent-rose hover:shadow-glow-amber text-white font-semibold px-7 py-3.5 rounded-full shadow-card-color transition-all duration-200"
                 >
                   <Sparkles size={18} className="text-white group-hover:rotate-12 transition-transform" />
@@ -760,41 +743,7 @@ function AppContent() {
                 </motion.div>
               )}
 
-              {analysis.aiDetected && (
-                <motion.div
-                  key="aidetected"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="mt-6 bg-gradient-to-br from-pastel-lavender/40 to-pastel-sky/30 border-2 border-accent-lavender/30 rounded-2xl p-6 flex flex-col items-center text-center gap-3"
-                >
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-accent-lavender to-accent-sky flex items-center justify-center shadow-glow-sage">
-                    <ShieldAlert size={28} className="text-white" />
-                  </div>
-                  <p className="text-deep-earth font-semibold text-base">AI-Generated Art Detected</p>
-                  <p className="text-muted-brown text-sm max-w-md leading-relaxed">
-                    Our master teacher has examined this image and found indicators of AI generation.
-                    Atelier celebrates the human creative journey, so we reserve feedback and token
-                    rewards for original, human-made artwork.
-                  </p>
-                  <div className="flex items-center gap-2 bg-accent-rose/15 border border-accent-rose/30 rounded-full px-4 py-2">
-                    <Coins size={14} className="text-accent-rose" />
-                    <span className="text-xs font-bold text-accent-rose">{AI_PENALTY} tokens deducted</span>
-                  </div>
-                  <p className="text-xs text-muted-brown italic max-w-sm">
-                    We encourage authentic creation. Please share your own hand-made art — that is where true growth happens.
-                  </p>
-                  <button
-                    onClick={handleReset}
-                    className="mt-2 inline-flex items-center gap-2 bg-gradient-to-r from-accent-sky to-accent-lavender hover:shadow-glow-sage text-white text-sm font-medium px-5 py-2.5 rounded-full transition-all"
-                  >
-                    <RotateCcw size={14} />
-                    Upload different artwork
-                  </button>
-                </motion.div>
-              )}
-
-              {hasResult && analysis.feedback && (
+              {analysis.error && (
                 <motion.div
                   key="result"
                   initial={{ opacity: 0, y: 10 }}

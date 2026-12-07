@@ -215,25 +215,41 @@ You MUST respond with a SINGLE valid JSON object — no preamble, no markdown fe
 - Be SPECIFIC about what you see — reference actual colors, shapes, and elements
 - Ensure the JSON is valid and parseable`;
 
-const AI_DETECTION_PROMPT = `You are an expert art authenticator specializing in distinguishing human-made artwork from AI-generated images.
-
-You are VERY conservative. Most artwork uploaded here is created by human artists. False accusations are harmful and demoralizing. Only flag AI when the evidence is overwhelming and unmistakable.
-
-Indicators that MAY suggest AI generation (none of these alone is sufficient):
-- Illogical structural blending (elements that merge in physically impossible ways)
-- Non-sensical details (extra fingers, warped text, impossible geometry, melted features)
-- Signature or texture blurring that indicates upscaling or inpainting
-- Inconsistent lighting or physics that no human artist would produce
-- Hyper-smooth surfaces with no deliberate brush marks in areas that should have texture
-
-IMPORTANT: Many legitimate art styles (digital painting, photorealism, airbrush, smooth blending) can look "too clean." Do NOT flag artwork as AI simply because it looks smooth, polished, or highly refined. Human artists produce flawless work too. Only flag AI when you see MULTIPLE undeniable structural impossibilities that no human artist would produce.
-
-Respond with ONLY a JSON object, no other text:
-{"aiGenerated": true|false, "confidence": "high|medium|low", "reason": "brief explanation"}
-
-Default to aiGenerated: false. Only return aiGenerated: true with confidence "high" when you have multiple, undeniable, structural anomalies. When in any doubt, favor the artist (return false).`;
-
 const FOLLOWUP_PROMPT = `You are a world-class Master Art Teacher continuing a conversation with a student about their artwork. Be warm, specific, and actionable. Keep responses concise (150-300 words). Use markdown for structure. Reference the previous feedback context naturally.`;
+
+// Tone adaptation based on the student's self-reported mood at check-in.
+const MOOD_TONE_PROMPTS: Record<string, string> = {
+  overwhelmed: `
+
+## Student Mood: OVERWHELMED — handle with extra gentleness
+The student told you they feel overwhelmed RIGHT NOW. This changes how you deliver, not what you deliver:
+- Lead with generous, genuine compliments — celebrate at least twice as many strengths as growth items, and make the praise specific and heartfelt
+- Present AT MOST two growth items, kept short and framed as small, doable next steps ("when you feel ready, try...")
+- Explicitly remind them that art is about joy and growth, that every artist struggles, and that they do NOT need to fix everything today
+- Keep paragraphs short and breathing room generous. Never pile on information. Warmth first, technique second.
+- REQUIRED: end with a soothing reassurance that their creative journey is their own pace.`,
+  anxious: `
+
+## Student Mood: ANXIOUS — be a calming, steady presence
+The student feels nervous about sharing their work. That took courage:
+- Open by acknowledging that sharing art takes bravery, and that this is a safe space
+- Lead with strengths and be generous with them. Frame every growth item as an exciting opportunity rather than a deficiency
+- Limit growth items to at most three, each paired with a clear, simple HOW-to so nothing feels daunting
+- Reassure them their instincts as an artist are good. Calm, steady, kind tone throughout.`,
+  normal: `
+
+## Student Mood: STEADY — standard warm mentorship
+The student is feeling steady and open to feedback. Use your normal balanced tone:
+- Genuine strengths first, then honest growth opportunities framed as exciting next steps
+- Keep your usual encouraging master-teacher voice.`,
+  happy: `
+
+## Student Mood: HAPPY — match their creative energy
+The student is excited and energized! Match their enthusiasm:
+- Be upbeat and celebratory while staying substantive. Let your delight in their work show
+- Growth items can be framed as thrilling challenges and experiments to try next
+- Encourage their momentum: suggest an ambitious creative direction they could explore while the energy is high.`,
+};
 
 const MASTERPIECE_STYLE_PROMPT = `You are an art analyst. Examine the provided artwork and describe its distinctive stylistic elements in 1-2 sentences. Focus on: color palette, brushwork/texture style, subject matter, and mood. This description will be used to generate a "masterpiece" image in the same style. Respond with ONLY the description, no preamble.`;
 
@@ -297,6 +313,7 @@ async function callOpenAIText(apiKey: string, messages: Array<{ role: string; co
 // Overall wall-clock budget for the entire request — the platform kills the
 // function around 150s and the browser drops dead connections, so staying
 // under this is what prevents "Failed to fetch" for the user.
+// With AI detection removed, the entire budget goes to the critique itself.
 const REQUEST_DEADLINE_MS = 120000;
 
 // Max time a single model attempt may block before falling through to the
@@ -417,19 +434,6 @@ async function tryOpenAIVisionAnalysis(apiKey: string, systemPrompt: string, ima
     return { ok: false, text: "", error: "No content from OpenAI" };
   } catch (err) {
     return { ok: false, text: "", error: err instanceof Error ? err.message : "OpenAI request failed" };
-  }
-}
-
-async function tryOpenAIAIDetection(apiKey: string, imageBase64: string, mimeType: string): Promise<ApiCallResult> {
-  if (!apiKey) return { ok: false, text: "" };
-  try {
-    const resp = await callOpenAIVision(apiKey, AI_DETECTION_PROMPT, "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", imageBase64, mimeType || "image/jpeg", 256, 0.2);
-    if (!resp.ok) return { ok: false, text: "" };
-    const data = await resp.json();
-    const text = data.choices?.[0]?.message?.content || "";
-    return { ok: true, text };
-  } catch {
-    return { ok: false, text: "" };
   }
 }
 
@@ -952,35 +956,13 @@ Respond with ONLY a valid JSON object:
     }
 
     // ── Mode: Artwork analysis (default) ──
-    const { imageBase64, mimeType, preferredMedium, profilePrompt, critiqueDepth } = body;
+    const { imageBase64, mimeType, preferredMedium, profilePrompt, critiqueDepth, mood, teacherName } = body;
     if (!imageBase64) {
       return new Response(JSON.stringify({ error: "No image provided" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // AI detection runs IN PARALLEL with the main analysis — waiting for it
-    // to finish first added its full duration to every request.
     const requestStart = Date.now();
     const deadline = deadlineFromStart(requestStart);
-
-    const detectionPromise = (async (): Promise<boolean> => {
-      let aiResult: ApiCallResult = { ok: false, text: "" };
-      if (geminiApiKey) {
-        aiResult = await tryGeminiVision(ALL_VISION_MODELS.slice(0, 3), geminiApiKey, AI_DETECTION_PROMPT, imageBase64, mimeType || "image/jpeg", "Analyze this image and determine if it is AI-generated. Respond with only the JSON object.", 256, 0.2, false, deadline);
-      }
-      if (!aiResult.ok && openaiApiKey && timeRemainingMs(deadline) > 30000) {
-        aiResult = await tryOpenAIAIDetection(openaiApiKey, imageBase64, mimeType || "image/jpeg");
-      }
-      if (aiResult.ok && aiResult.text) {
-        try {
-          const jsonMatch = aiResult.text.match(/\{[^}]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            return parsed.aiGenerated === true && parsed.confidence === "high";
-          }
-        } catch { /* proceed */ }
-      }
-      return false;
-    })();
 
     // Main artwork analysis
     let systemPrompt = SYSTEM_PROMPT_BASE;
@@ -992,6 +974,10 @@ Respond with ONLY a valid JSON object:
     }
     const depth = typeof critiqueDepth === "string" && critiqueDepth in CRITIQUE_DEPTH_PROMPTS ? critiqueDepth : "normal";
     systemPrompt += CRITIQUE_DEPTH_PROMPTS[depth];
+    systemPrompt += MOOD_TONE_PROMPTS[typeof mood === "string" && mood in MOOD_TONE_PROMPTS ? mood : "normal"];
+    if (typeof teacherName === "string" && teacherName.trim()) {
+      systemPrompt += `\n\n## Your Identity\nYou are ${teacherName.trim()}, the student's personal AI art teacher. Speak in your own warm first-person voice as ${teacherName.trim()}.`;
+    }
     systemPrompt += OUTPUT_FORMAT;
 
     let result: ApiCallResult = { ok: false, text: "", error: "No API keys" };
@@ -1003,11 +989,6 @@ Respond with ONLY a valid JSON object:
     }
     if (!result.ok && timeRemainingMs(deadline) > 10000) {
       result = await tryOpenAIVisionAnalysis(openaiApiKey, systemPrompt, imageBase64, mimeType || "image/jpeg");
-    }
-
-    const aiDetected = await detectionPromise;
-    if (aiDetected) {
-      return new Response(JSON.stringify({ aiDetected: true, feedback: null }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     if (!result.ok || !result.text) {

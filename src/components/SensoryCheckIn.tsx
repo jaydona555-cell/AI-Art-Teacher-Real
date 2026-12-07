@@ -1,23 +1,22 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, X, Smile, Frown, Meh, Sparkles } from "lucide-react";
+import { Heart, X, Smile, Frown, Meh, CloudRain } from "lucide-react";
+import { useTeacher } from "@/context/TeacherContext";
 
-type Mood = "great" | "good" | "okay" | "tense" | "overwhelmed";
+type Mood = "overwhelmed" | "anxious" | "normal" | "happy";
 
-const MOODS: { value: Mood; label: string; icon: typeof Smile; color: string }[] = [
-  { value: "great", label: "Great", icon: Sparkles, color: "from-accent-amber to-accent-coral" },
-  { value: "good", label: "Good", icon: Smile, color: "from-accent-sage to-accent-sky" },
-  { value: "okay", label: "Okay", icon: Meh, color: "from-warm-taupe to-muted-brown" },
-  { value: "tense", label: "A bit tense", icon: Frown, color: "from-accent-rose to-accent-coral" },
-  { value: "overwhelmed", label: "Overwhelmed", icon: Heart, color: "from-accent-lavender to-accent-sky" },
+const MOODS: { value: Mood; label: string; description: string; icon: typeof Smile; color: string }[] = [
+  { value: "overwhelmed", label: "Overwhelmed", description: "Everything feels like a lot right now", icon: CloudRain, color: "from-accent-lavender to-accent-sky" },
+  { value: "anxious", label: "Anxious", description: "Nervous about sharing my work", icon: Frown, color: "from-accent-rose to-accent-coral" },
+  { value: "normal", label: "Normal", description: "Feeling steady and open", icon: Meh, color: "from-warm-taupe to-muted-brown" },
+  { value: "happy", label: "Happy", description: "Excited and energized to create", icon: Smile, color: "from-accent-amber to-accent-coral" },
 ];
 
 const ENCOURAGEMENT: Record<Mood, string> = {
-  great: "Wonderful! Let's channel that creative energy into your feedback.",
-  good: "Glad you're feeling good. Let's explore your artwork together.",
-  okay: "That's perfectly fine. Take this at your own pace — there's no rush.",
-  tense: "It's okay to feel tense. Feedback here is about growth, not judgment. Take a breath, and we'll go step by step.",
-  overwhelmed: "Let's slow down. You can read your feedback one piece at a time. If it feels like too much, step away and come back whenever you're ready.",
+  overwhelmed: "Let's take this gently. Your teacher will lead with the good stuff and keep everything bite-sized.",
+  anxious: "Deep breath — you're in safe hands. Feedback will come kindly, one step at a time.",
+  normal: "Wonderful. Let's explore your artwork together at a comfortable pace.",
+  happy: "Love that energy! Let's celebrate your art together.",
 };
 
 interface SensoryCheckInProps {
@@ -27,8 +26,10 @@ interface SensoryCheckInProps {
 }
 
 export default function SensoryCheckIn({ show, onDone, onSkip }: SensoryCheckInProps) {
+  const { teacher } = useTeacher();
   const [selected, setSelected] = useState<Mood | null>(null);
   const [phase, setPhase] = useState<"ask" | "response">("ask");
+  const TeacherAvatar = teacher.Avatar;
 
   useEffect(() => {
     if (show) {
@@ -66,12 +67,12 @@ export default function SensoryCheckIn({ show, onDone, onSkip }: SensoryCheckInP
               >
                 <div className="flex items-center justify-between mb-5">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-rose to-accent-coral flex items-center justify-center shadow-sticker">
-                      <Heart size={20} className="text-white" />
+                    <div className="w-11 h-11 rounded-full overflow-hidden bg-white border-2 border-accent-rose/30 shadow-sticker flex-shrink-0">
+                      <TeacherAvatar className="w-full h-full" />
                     </div>
                     <div>
                       <h2 className="font-display font-bold text-deep-earth text-base">How are you feeling?</h2>
-                      <p className="text-xs text-muted-brown">A quick check-in before we begin</p>
+                      <p className="text-xs text-muted-brown">{teacher.name} checks in before every critique</p>
                     </div>
                   </div>
                   <button
@@ -98,7 +99,10 @@ export default function SensoryCheckIn({ show, onDone, onSkip }: SensoryCheckInP
                         <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${mood.color} flex items-center justify-center shadow-sticker flex-shrink-0`}>
                           <Icon size={18} className="text-white" />
                         </div>
-                        <span className={`font-medium text-sm ${active ? "text-deep-earth" : "text-muted-brown"}`}>{mood.label}</span>
+                        <span>
+                          <span className={`block font-medium text-sm ${active ? "text-deep-earth" : "text-muted-brown"}`}>{mood.label}</span>
+                          <span className="block text-[11px] text-muted-brown/80">{mood.description}</span>
+                        </span>
                       </button>
                     );
                   })}
@@ -133,9 +137,9 @@ export default function SensoryCheckIn({ show, onDone, onSkip }: SensoryCheckInP
                   initial={{ scale: 0, rotate: -20 }}
                   animate={{ scale: 1, rotate: 0 }}
                   transition={{ type: "spring", stiffness: 400, damping: 15, delay: 0.1 }}
-                  className="w-16 h-16 rounded-2xl bg-gradient-to-br from-accent-rose to-accent-coral flex items-center justify-center mx-auto mb-4 shadow-glow-rose"
+                  className="w-16 h-16 rounded-full overflow-hidden bg-white border-2 border-accent-sage/30 shadow-glow-sage mx-auto mb-4"
                 >
-                  <Heart size={30} className="text-white" />
+                  <TeacherAvatar className="w-full h-full" />
                 </motion.div>
                 <p className="text-sm text-deep-earth leading-relaxed max-w-xs mx-auto mb-5">
                   {ENCOURAGEMENT[selected]}

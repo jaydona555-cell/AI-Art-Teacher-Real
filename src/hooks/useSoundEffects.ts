@@ -117,6 +117,28 @@ const SKILL_SOUNDS: Record<SkillLevel, (ctx: AudioContext, t: number) => void> =
     playNoiseBurst(ctx, t + 1.3, 0.5, 0.05, 5000);
     playTone(ctx, { freq: 2093, duration: 0.8, startTime: t + 1.3, volume: 0.04, type: "sine" });
   },
+  grandmaster: (ctx, t) => {
+    // Grandmaster: triumphant seven-note fanfare, sustained chord, bigger applause
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0, 2093.0];
+    notes.forEach((freq, i) => {
+      playTone(ctx, { freq, duration: 0.14, startTime: t + i * 0.08, volume: 0.09, type: "triangle" });
+    });
+    // Sustained shimmering chord
+    playTone(ctx, { freq: 1046.5, duration: 1.6, startTime: t + 0.56, volume: 0.06, type: "sine" });
+    playTone(ctx, { freq: 1318.5, duration: 1.6, startTime: t + 0.56, volume: 0.05, type: "sine" });
+    playTone(ctx, { freq: 1568.0, duration: 1.6, startTime: t + 0.56, volume: 0.05, type: "sine" });
+    playTone(ctx, { freq: 2093.0, duration: 1.6, startTime: t + 0.56, volume: 0.04, type: "sine" });
+    // Applause — layered noise bursts
+    for (let i = 0; i < 26; i++) {
+      const delay = 0.6 + Math.random() * 1.2;
+      const freq = 1500 + Math.random() * 3000;
+      const vol = 0.02 + Math.random() * 0.04;
+      playNoiseBurst(ctx, t + delay, 0.04 + Math.random() * 0.06, vol, freq);
+    }
+    // Twin cymbal-like crashes
+    playNoiseBurst(ctx, t + 1.4, 0.6, 0.06, 5000);
+    playNoiseBurst(ctx, t + 1.8, 0.5, 0.04, 6000);
+  },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

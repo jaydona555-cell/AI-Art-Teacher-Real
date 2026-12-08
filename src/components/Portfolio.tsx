@@ -12,6 +12,7 @@ const SKILL_COLORS: Record<SkillLevel, string> = {
   advanced: "from-accent-amber to-accent-amber-light",
   professional: "from-accent-coral to-accent-peach",
   master: "from-accent-rose to-accent-rose-light",
+  grandmaster: "from-violet-500 to-fuchsia-400",
 };
 
 const DEPTH_ICONS = { fast: Zap, normal: Gauge, detailed: Microscope, ultra: Gem } as const;

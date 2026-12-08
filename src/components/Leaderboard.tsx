@@ -29,6 +29,7 @@ const SKILL_RANK: Record<SkillLevel, number> = {
   advanced: 3,
   professional: 4,
   master: 5,
+  grandmaster: 6,
 };
 
 const SKILL_COLORS: Record<SkillLevel, string> = {
@@ -37,6 +38,7 @@ const SKILL_COLORS: Record<SkillLevel, string> = {
   advanced: "from-accent-amber to-accent-amber-light",
   professional: "from-accent-coral to-accent-peach",
   master: "from-accent-rose to-accent-rose-light",
+  grandmaster: "from-violet-500 to-fuchsia-400",
 };
 
 const SKILL_GLOW: Record<SkillLevel, string> = {
@@ -45,6 +47,7 @@ const SKILL_GLOW: Record<SkillLevel, string> = {
   advanced: "shadow-glow-amber",
   professional: "shadow-glow-coral",
   master: "shadow-glow-rose",
+  grandmaster: "shadow-glow-amber",
 };
 
 function getMedalIcon(rank: number) {

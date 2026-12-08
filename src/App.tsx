@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Palette, Sparkles, AlertCircle, RotateCcw, Coins, Award, Store, FlaskConical, Hand, GalleryHorizontalEnd, ImagePlus, Accessibility, Trophy, Brain, Focus, Layers, Sticker as StickerIcon, BookOpen, Pen, Crown } from "lucide-react";
+import { Palette, Sparkles, AlertCircle, RotateCcw, Coins, Award, Gauge, Store, FlaskConical, Hand, GalleryHorizontalEnd, ImagePlus, Accessibility, Trophy, Brain, Focus, Layers, Sticker as StickerIcon, BookOpen, Pen, Crown } from "lucide-react";
 import UploadZone from "@/components/UploadZone";
 import LoadingAnalysis from "@/components/LoadingAnalysis";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
@@ -59,6 +59,7 @@ interface AnalysisState {
   error: string | null;
   errorType: "generic" | "timeout" | "rate-limit" | null;
   skillLevel: SkillLevel | null;
+  artScore: number | null;
   tokensAwarded: number;
   tokenBreakdown: TokenBreakdownLine[];
   critiquePins: CritiquePin[];
@@ -78,6 +79,7 @@ const INITIAL_STATE: AnalysisState = {
   error: null,
   errorType: null,
   skillLevel: null,
+  artScore: null,
   tokensAwarded: 0,
   tokenBreakdown: [],
   critiquePins: [],
@@ -266,6 +268,7 @@ function AppContent() {
             error: null,
             errorType: null,
             skillLevel: normalizedSkill,
+            artScore: typeof data.artScore === "number" ? data.artScore : null,
             tokensAwarded: finalTotal,
             tokenBreakdown: [...breakdown, ...depthBreakdown],
             critiquePins: pins,
@@ -804,11 +807,19 @@ function AppContent() {
                     {analysis.skillLevel && (
                       <div className="px-6 sm:px-8 py-5 border-t border-accent-amber/20 bg-gradient-to-br from-pastel-sage/15 via-white/40 to-pastel-amber/15 relative z-10">
                         <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
-                          <div className="flex items-center gap-2">
-                            <Award size={16} className="text-accent-sage" />
-                            <span className="text-sm text-deep-earth">
-                              Skill level: <span className="font-semibold gradient-text-sage">{SKILL_LABELS[analysis.skillLevel]}</span>
-                            </span>
+                          <div className="flex items-center gap-3">
+                            {analysis.artScore !== null && (
+                              <div className="flex items-center gap-2 rounded-full bg-gradient-to-r from-accent-sage to-accent-sky px-3.5 py-1.5 shadow-glow-sage">
+                                <Gauge size={15} className="text-white" />
+                                <span className="text-sm font-bold text-white tabular-nums">{analysis.artScore}/100</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <Award size={16} className="text-accent-sage" />
+                              <span className="text-sm text-deep-earth">
+                                Skill level: <span className="font-semibold gradient-text-sage">{SKILL_LABELS[analysis.skillLevel]}</span>
+                              </span>
+                            </div>
                           </div>
                           <motion.div
                             initial={{ scale: 0, rotate: -10 }}

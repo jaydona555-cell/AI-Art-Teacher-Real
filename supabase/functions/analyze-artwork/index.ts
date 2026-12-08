@@ -56,7 +56,13 @@ Analyze the artwork's foundational execution, structural understanding, composit
 5. **master** — Flawless execution with a deeply realized artistic vision. The work demonstrates absolute command of craft and concept.
    REQUIRED TONE: Focus on absolute mastery and legacy. Acknowledge the flawless execution and deeply realized artistic vision. Speak to the artist's legacy and contribution to the medium.
 
+6. **grandmaster** — A once-in-a-generation work. Beyond flawless technique, the piece defines or reinvents the medium itself: concept, execution, and emotional force are inseparable, and the work would stand beside the most celebrated artworks in history. Reserve this level for work that is genuinely extraordinary — a good master-level piece is NOT grandmaster.
+   REQUIRED TONE: Speak with reverence and precision. Acknowledge that the work transcends craft, name what makes it historic in feel, and address the artist as a peer among the greats.
+
 ## Interaction Structure
+
+0. **Overall Rating (MANDATORY, given FIRST):** Immediately after the greeting, output a line in EXACTLY this format (raw markdown, NOT inside a heading):
+   `**Overall Rating: NN/100**` where NN is a holistic score of the artwork's execution, composition, technical control, and artistic impact. Be honest and calibrated: a promising beginner piece lands in the 40s–50s, a solid intermediate piece in the 60s, advanced in the 70s, professional in the 80s, master in the low–mid 90s, and grandmaster 96+. Explain the rating in one sentence directly after it (what earned the points, what cost them).
 
 1. **Warm Greeting:** Always start by acknowledging the courage it takes to share artwork and warmly welcoming the user. Be genuine, specific, and personal.
 
@@ -168,6 +174,7 @@ You MUST respond with a SINGLE valid JSON object — no preamble, no markdown fe
 
 {
   "skillLevel": "advanced",
+  "artScore": 78,
   "mediumMatch": true,
   "isAnalog": true,
   "experimentationLevel": "high",
@@ -178,7 +185,8 @@ You MUST respond with a SINGLE valid JSON object — no preamble, no markdown fe
 }
 
 ### Field Rules:
-- "skillLevel": use ONLY one of: "beginner", "intermediate", "advanced", "professional", "master". No other values.
+- "skillLevel": use ONLY one of: "beginner", "intermediate", "advanced", "professional", "master", "grandmaster". No other values.
+- "artScore": number 0-100 — the holistic rating of the artwork. MUST match the "Overall Rating: NN/100" line you write in critiqueText exactly.
 - "mediumMatch": boolean — true ONLY if the artwork clearly uses the user's preferred medium
 - "isAnalog": boolean — true if you detect physical/traditional art (canvas texture, real brushstrokes, paper grain, pencil graphite, charcoal dust)
 - "experimentationLevel": "high" | "medium" | "low" — "high" if the artwork demonstrates risk-taking, mixed media, or unusual technique blending
@@ -203,6 +211,12 @@ You MUST respond with a SINGLE valid JSON object — no preamble, no markdown fe
 
 [Frame ALL critiques as growth opportunities. Provide 2-4 specific, actionable items. Each must include:]
 - **[Specific Technique]:** [What to improve and exactly HOW to do it at a master level]
+
+### Actionable Feedback Rules (apply to EVERY growth item and pin):
+- Every item must tell the student EXACTLY what to do with their hand/tool next, not just what is wrong.
+- Include concrete numbers, positions, or recipes wherever possible: "mix a value 2 steps darker than your darkest dark", "move the horizon line up to the upper-third at y≈30%", "spend 10 minutes on 30 two-second gesture studies", "hold a #2 round and pull 5 tapering lines from the elbow".
+- Name the actual tool, material, or menu item to use (e.g. "kneaded eraser rolled into a point", "switch to a 1-inch flat", "turn brush hardness down to 40%") — never vague advice like "practice more" or "work on values".
+- When relevant, give a measurable practice drill with a duration and success check ("drill: 15 minutes of 3-value notan studies; success = you can read the silhouette from across the room").
 
 ## Master Teacher's Final Note
 
@@ -351,7 +365,8 @@ async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: s
         (body.generationConfig as Record<string, unknown>).responseSchema = {
           type: "OBJECT",
           properties: {
-            skillLevel: { type: "STRING", enum: ["beginner", "intermediate", "advanced", "professional", "master"] },
+            skillLevel: { type: "STRING", enum: ["beginner", "intermediate", "advanced", "professional", "master", "grandmaster"] },
+            artScore: { type: "NUMBER" },
             mediumMatch: { type: "BOOLEAN" },
             isAnalog: { type: "BOOLEAN" },
             experimentationLevel: { type: "STRING", enum: ["high", "medium", "low"] },
@@ -370,7 +385,7 @@ async function tryGeminiVision(models: string[], apiKey: string, systemPrompt: s
               },
             },
           },
-          required: ["skillLevel", "mediumMatch", "isAnalog", "experimentationLevel", "critiqueText", "critiquePins"],
+          required: ["skillLevel", "artScore", "mediumMatch", "isAnalog", "experimentationLevel", "critiqueText", "critiquePins"],
         };
       }
       const resp = await callGemini(model, apiKey, body, controller.signal);
@@ -476,7 +491,7 @@ async function tryOpenAIStyle(apiKey: string, imageBase64: string, mimeType: str
 // JSON parsing
 // ─────────────────────────────────────────────────────────────────────────────
 
-const VALID_SKILL_LEVELS = ["beginner", "intermediate", "advanced", "professional", "master"];
+const VALID_SKILL_LEVELS = ["beginner", "intermediate", "advanced", "professional", "master", "grandmaster"];
 
 interface CritiquePin {
   x: number;
@@ -518,7 +533,7 @@ function extractJsonFromText(raw: string): string | null {
   return null;
 }
 
-function parseAnalysisResponse(raw: string): (ScoringMetadata & { critiqueText: string }) | null {
+function parseAnalysisResponse(raw: string): (ScoringMetadata & { critiqueText: string; artScore: number }) | null {
   const jsonStr = extractJsonFromText(raw);
   if (!jsonStr) return null;
   try {
@@ -528,6 +543,15 @@ function parseAnalysisResponse(raw: string): (ScoringMetadata & { critiqueText: 
     const skillLevel = VALID_SKILL_LEVELS.includes(parsed.skillLevel) ? parsed.skillLevel : "beginner";
     const critiqueText = typeof parsed.critiqueText === "string" && parsed.critiqueText.trim() ? parsed.critiqueText.trim() : null;
     if (!critiqueText) return null;
+
+    // Pull the rating from the critique text itself if the field is missing,
+    // so the two can never disagree for long.
+    let artScore = typeof parsed.artScore === "number" ? parsed.artScore : NaN;
+    if (Number.isNaN(artScore) || artScore < 0 || artScore > 100) {
+      const m = critiqueText.match(/Overall Rating:\s*(\d{1,3})\s*\/\s*100/i);
+      artScore = m ? parseInt(m[1], 10) : 0;
+    }
+    artScore = Math.max(0, Math.min(100, Math.round(artScore)));
 
     const pins: CritiquePin[] = Array.isArray(parsed.critiquePins)
       ? parsed.critiquePins
@@ -541,6 +565,7 @@ function parseAnalysisResponse(raw: string): (ScoringMetadata & { critiqueText: 
 
     return {
       skillLevel,
+      artScore,
       mediumMatch: parsed.mediumMatch === true,
       isAnalog: parsed.isAnolog === true || parsed.isAnalog === true,
       experimentationLevel: ["high", "medium", "low"].includes(parsed.experimentationLevel) ? parsed.experimentationLevel : "low",
@@ -1006,6 +1031,7 @@ Respond with ONLY a valid JSON object:
     return new Response(JSON.stringify({
       aiDetected: false,
       feedback: parsed.critiqueText,
+      artScore: parsed.artScore,
       skillLevel: parsed.skillLevel,
       mediumMatch: parsed.mediumMatch,
       isAnalog: parsed.isAnalog,

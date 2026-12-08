@@ -4,13 +4,14 @@ import type { SkillLevel } from "@/lib/scoring";
 import { SKILL_LABELS } from "@/lib/scoring";
 import type { PortfolioEntry } from "@/hooks/usePortfolio";
 
-const SKILL_ORDER: SkillLevel[] = ["beginner", "intermediate", "advanced", "professional", "master"];
+const SKILL_ORDER: SkillLevel[] = ["beginner", "intermediate", "advanced", "professional", "master", "grandmaster"];
 const SKILL_COLORS: Record<SkillLevel, string> = {
   beginner: "#7BA08C",
   intermediate: "#6B95B8",
   advanced: "#C9A961",
   professional: "#C99B8E",
   master: "#B89098",
+  grandmaster: "#8E7CC3",
 };
 
 interface JourneyTrackerProps {

@@ -1,4 +1,4 @@
-export type SkillLevel = "beginner" | "intermediate" | "advanced" | "professional" | "master";
+export type SkillLevel = "beginner" | "intermediate" | "advanced" | "professional" | "master" | "grandmaster";
 
 export const SKILL_TOKEN_MAP: Record<SkillLevel, number> = {
   beginner: 10,
@@ -6,6 +6,7 @@ export const SKILL_TOKEN_MAP: Record<SkillLevel, number> = {
   advanced: 16,
   professional: 19,
   master: 20,
+  grandmaster: 25,
 };
 
 export const SKILL_LABELS: Record<SkillLevel, string> = {
@@ -14,6 +15,7 @@ export const SKILL_LABELS: Record<SkillLevel, string> = {
   advanced: "Advanced",
   professional: "Professional",
   master: "Master",
+  grandmaster: "Grandmaster",
 };
 
 export const MEDIUM_MULTIPLIER = 1.5;
